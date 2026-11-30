@@ -7,7 +7,7 @@
 --
 -- QUÉ ES: todo lo que necesita la base de un cliente nuevo, en
 -- una sola pegada. Tablas, seguridad (RLS capa 1 y 2), índices y
--- secuencias. Reemplaza correr las 47 migraciones una por una.
+-- secuencias. Reemplaza correr las 48 migraciones una por una.
 --
 -- CÓMO SE USA (una sola vez, en la base NUEVA y VACÍA del cliente):
 --   1. Crear el proyecto en Supabase (queda vacío).
@@ -16,7 +16,7 @@
 --   4. Al final deben verse las tablas creadas, sin errores.
 --
 -- Es idempotente: si se corre de más, no rompe nada.
--- Incluye 47 migraciones, en este orden:
+-- Incluye 48 migraciones, en este orden:
 --   01. 20260101000000_baseline_esquema.sql
 --   02. 20260805000000_base_historico.sql
 --   03. 20260812024415_realtime.sql
@@ -64,6 +64,7 @@
 --   45. 20261126180000_tienda_tema.sql
 --   46. 20261126200000_tienda_producto.sql
 --   47. 20261127160000_paradas_borrar_logistica.sql
+--   48. 20261127200000_programar_fecha_entregas.sql
 -- ============================================================
 
 
@@ -3775,4 +3776,37 @@ create policy sefe_borrar on public.paradas_ruta for delete to authenticated
 -- VERIFICACIÓN:
 --   select policyname, cmd, qual from pg_policies where tablename = 'paradas_ruta' and cmd = 'DELETE';
 --   select rol, asignar_piloto from roles order by rol;
+
+
+-- ╔══════════════════════════════════════════════════════════╗
+-- ║  20261127200000_programar_fecha_entregas.sql             ║
+-- ╚══════════════════════════════════════════════════════════╝
+
+-- ============================================================
+-- SEFE · Programar entregas y paradas para una FECHA + nota de entrega
+-- ============================================================
+-- Pedido de logística (27-11-2026):
+--   · poder programar una entrega (factura/nota) o una parada para un día;
+--     el repartidor ve en "Mis entregas" sólo lo de hoy (y lo atrasado);
+--   · una nota para el repartidor al asignar una entrega (como la que ya
+--     tienen las paradas), que se muestra en ROJO.
+--
+-- Sólo AGREGA columnas (vacías). No cambia ni borra datos. Sin fecha =
+-- "para hoy / ya", como funciona ahora. Las tablas ya tienen RLS: agregar
+-- columnas no necesita políticas nuevas.
+--
+-- OJO: el código que lee estas columnas se publica DESPUÉS de correr esto
+-- (documentos se carga pidiendo columnas por nombre: si faltan, no carga).
+-- Seguro de correr de más: 'if not exists'.
+-- ============================================================
+
+alter table public.documentos   add column if not exists fecha_entrega date;  -- día programado de la entrega
+alter table public.documentos   add column if not exists nota_entrega  text;  -- nota para el repartidor
+alter table public.paradas_ruta add column if not exists fecha         date;  -- día programado de la parada
+
+-- VERIFICACIÓN:
+--   select table_name, column_name, data_type from information_schema.columns
+--    where table_schema='public'
+--      and ((table_name='documentos' and column_name in ('fecha_entrega','nota_entrega'))
+--        or (table_name='paradas_ruta' and column_name='fecha'));
 
