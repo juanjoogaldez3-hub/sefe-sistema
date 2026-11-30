@@ -177,8 +177,11 @@ function renderPlanCompras(){
     </div>
     ${ciclo!=null&&credDias?`<div class="note ${reglaOk?'n-ok':''}" style="margin:0 0 12px"><span>💡 <b>Regla del dinero:</b> ${R.maxDias} días en bodega + ${_pcNum(cobro)} días que tardan los clientes en pagar = <b>${_pcNum(ciclo)} días</b> ${reglaOk?'≤':'>'} ${credDias} días de crédito de ${escHtml(provN)}. ${reglaOk?'Lo que se compra se vende y se cobra antes de pagarlo ✓':'El dinero llega después del vencimiento: bajá el máximo de días.'}</span></div>`:''}
     ${R.vencido>0?`<div class="note" style="margin:0 0 12px;border-color:var(--danger)"><span>⚠ Hay <b>${money(R.vencido)}</b> vencido con ${escHtml(provN)}.</span></div>`:''}`;
-  const tabs=`<div class="ct-tabs pc-tabs"><button class="ct-tab${_pcTab==='productos'?' on':''}" onclick="_pcSetTab('productos')">📦 Productos y pedido</button><button class="ct-tab${_pcTab==='flujo'?' on':''}" onclick="_pcSetTab('flujo')">💵 Flujo de dinero (8 semanas)</button></div>`;
-  box.innerHTML=head+avisoDatos+kpis+tabs+(_pcTab==='flujo'?_pcFlujoHTML(prov,R,cobro):_pcProductosHTML(R,cnt,ped,valPed,prov));
+  // El flujo de dinero usa el saldo de Bancos: solo lo ve el Administrador.
+  const verFlujo=currentRole==='admin';
+  if(!verFlujo&&_pcTab==='flujo')_pcTab='productos';
+  const tabs=`<div class="ct-tabs pc-tabs"><button class="ct-tab${_pcTab==='productos'?' on':''}" onclick="_pcSetTab('productos')">📦 Productos y pedido</button>${verFlujo?`<button class="ct-tab${_pcTab==='flujo'?' on':''}" onclick="_pcSetTab('flujo')">💵 Flujo de dinero (8 semanas)</button>`:''}</div>`;
+  box.innerHTML=head+avisoDatos+kpis+tabs+(_pcTab==='flujo'&&verFlujo?_pcFlujoHTML(prov,R,cobro):_pcProductosHTML(R,cnt,ped,valPed,prov));
 }
 window.renderPlanCompras=renderPlanCompras;
 
@@ -276,7 +279,7 @@ function _pcFlujoHTML(prov,R,cobro){
 
 function _pcSetProv(v){_pcProv=v;_pcBanco=null;renderPlanCompras();}
 function _pcSetFiltro(v){_pcFiltro=v;renderPlanCompras();}
-function _pcSetTab(v){_pcTab=v;renderPlanCompras();}
+function _pcSetTab(v){_pcTab=(v==='flujo'&&currentRole!=='admin')?'productos':v;renderPlanCompras();}
 let _pcBT=null;
 function _pcBuscar(v){_pcBusca=v;clearTimeout(_pcBT);_pcBT=setTimeout(()=>{renderPlanCompras();const i=document.querySelector('.pc-busca');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}},250);}
 Object.assign(window,{_pcSetProv,_pcSetFiltro,_pcSetTab,_pcBuscar});
