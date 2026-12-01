@@ -7,7 +7,7 @@
 --
 -- QUÉ ES: todo lo que necesita la base de un cliente nuevo, en
 -- una sola pegada. Tablas, seguridad (RLS capa 1 y 2), índices y
--- secuencias. Reemplaza correr las 48 migraciones una por una.
+-- secuencias. Reemplaza correr las 49 migraciones una por una.
 --
 -- CÓMO SE USA (una sola vez, en la base NUEVA y VACÍA del cliente):
 --   1. Crear el proyecto en Supabase (queda vacío).
@@ -16,7 +16,7 @@
 --   4. Al final deben verse las tablas creadas, sin errores.
 --
 -- Es idempotente: si se corre de más, no rompe nada.
--- Incluye 48 migraciones, en este orden:
+-- Incluye 49 migraciones, en este orden:
 --   01. 20260101000000_baseline_esquema.sql
 --   02. 20260805000000_base_historico.sql
 --   03. 20260812024415_realtime.sql
@@ -65,6 +65,7 @@
 --   46. 20261126200000_tienda_producto.sql
 --   47. 20261127160000_paradas_borrar_logistica.sql
 --   48. 20261127200000_programar_fecha_entregas.sql
+--   49. 20261201120000_compras_borrar_oc_pendiente.sql
 -- ============================================================
 
 
@@ -3809,4 +3810,60 @@ alter table public.paradas_ruta add column if not exists fecha         date;  --
 --    where table_schema='public'
 --      and ((table_name='documentos' and column_name in ('fecha_entrega','nota_entrega'))
 --        or (table_name='paradas_ruta' and column_name='fecha'));
+
+
+-- ╔══════════════════════════════════════════════════════════╗
+-- ║  20261201120000_compras_borrar_oc_pendiente.sql          ║
+-- ╚══════════════════════════════════════════════════════════╝
+
+-- ============================================================
+-- SEFE · Borrar órdenes de compra sin recibir (no solo el Administrador)
+-- ============================================================
+-- El sistema muestra "Eliminar" en una orden de compra PENDIENTE (sin nada
+-- recibido) a los roles con permiso de anular (ej. Gerencia). Pero la base
+-- solo dejaba borrar compras al Administrador: el borrado se rechazaba en
+-- silencio y la orden volvía al recargar.
+--
+-- Ahora también puede borrar quien tenga permiso de anular en su rol,
+-- SOLO si la orden:
+--   · está pendiente (no se recibió nada),
+--   · no tiene ningún pago registrado.
+-- Lo recibido o pagado sigue siendo solo del Administrador (para eso está
+-- "Anular", que revierte el inventario y deja el motivo).
+-- Seguro de correr de más: 'create or replace' / 'drop policy if exists'.
+-- ============================================================
+
+create or replace function public.sefe_puede_anular()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select public.sefe_es_admin()
+      or (public.sefe_puede_escribir()
+          and coalesce((select r.anular from roles r where r.rol = public.sefe_rol()), false))
+$$;
+
+revoke all on function public.sefe_puede_anular() from public, anon;
+grant execute on function public.sefe_puede_anular() to authenticated;
+
+drop policy if exists sefe_borrar on public.compras;
+create policy sefe_borrar on public.compras for delete to authenticated
+  using (
+    (select public.sefe_es_admin())
+    or (
+      (select public.sefe_puede_anular())
+      and (select public.sefe_ve_backoffice())
+      and coalesce(estado_recepcion, 'pendiente') = 'pendiente'
+      and not exists (
+        select 1 from jsonb_array_elements(coalesce(items, '[]'::jsonb)) it
+         where coalesce((it->>'recibido')::numeric, 0) > 0
+      )
+      and not exists (
+        select 1 from public.pagos_proveedor p
+         where p.compra_id = compras.id and coalesce(p.anulado, false) = false
+      )
+    )
+  );
 

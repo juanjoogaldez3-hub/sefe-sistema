@@ -764,9 +764,14 @@ async function guardarCompra(c){
   }
 }
 
+// Devuelve {ok, error}. Con RLS, un borrado sin permiso NO da error: borra
+// 0 filas. Por eso se pide de vuelta lo borrado (.select) y se confirma que
+// la fila de verdad se fue; si no, la pantalla no debe decir "eliminada".
 async function borrarCompra(id){
-  const {error} = await sb.from('compras').delete().eq('id', id);
-  if(error)console.error('Error eliminando compra:',error);
+  const {data, error} = await sb.from('compras').delete().eq('id', id).select('id');
+  if(error){ console.error('Error eliminando compra:',error); return {ok:false, error:error.message||String(error)}; }
+  if(!data||!data.length) return {ok:false, error:'la base no permitió borrarla (permiso)'};
+  return {ok:true};
 }
 if(typeof window!=='undefined')window.borrarCompra=borrarCompra;
 

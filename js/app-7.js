@@ -274,12 +274,18 @@ function oficializarCompraEspecial(id){
 window.oficializarCompraEspecial=oficializarCompraEspecial;
 
 // ---- Eliminar compra (sin inventario afectado — OC sin recibir) ----
-function eliminarCompra(id){
+// Se quita de la pantalla SOLO cuando la base confirma que la borró. Antes
+// se quitaba de una vez y, si la base no la borraba (permiso), decía
+// "✓ eliminada" pero la orden volvía al recargar.
+async function eliminarCompra(id){
   if(!canAnular()){toast('Sin permiso','Tu rol no puede eliminar compras',true);return;}
-  const idx=compras.findIndex(x=>x.id===id);if(idx<0)return;
-  const c=compras[idx];
-  compras.splice(idx,1);
-  if(typeof borrarCompra==='function')borrarCompra(id); // antes solo se quitaba de la pantalla
+  const c=compras.find(x=>x.id===id);if(!c)return;
+  const recibido=(c.items||[]).some(it=>(Number(it.recibido)||0)>0);
+  const pagos=(c.abonos||[]).some(a=>!a.anulado);
+  if(c.estadoRecepcion!=='pendiente'||recibido||pagos){toast('No se puede eliminar','CMP-'+padn(c.id)+' ya tiene '+(pagos?'pagos':'mercadería recibida')+'. Usá Anular.',true);return;}
+  const r=(typeof borrarCompra==='function')?await borrarCompra(id):{ok:false,error:'sin conexión'};
+  if(!r||!r.ok){toast('✕ No se eliminó','CMP-'+padn(c.id)+': '+((r&&r.error)||'error')+'. Pedile al Administrador que la elimine.',true);return;}
+  const idx=compras.findIndex(x=>x.id===id); if(idx>=0)compras.splice(idx,1);
   logAudit('Compra eliminada','CMP-'+padn(c.id)+' · '+c.proveedorNombre+' · '+money(c.total));
   renderCompras();toast('✓ Compra eliminada','CMP-'+padn(c.id));
 }
