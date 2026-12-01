@@ -859,14 +859,26 @@ function addPedidoProducto(){
   const inp=$('#f-add');const v=(inp.value||'').trim();if(!v)return;
   const p=buscarProducto(v);
   if(!p){toast('✗ Producto no encontrado','Buscá por SKU o nombre',true);return;}
-  agregarAlCart(p);
-  inp.value='';render();
+  if(!agregarAlCart(p))return;
+  inp.value='';render();_focoCantidad(p.id);
 }
 // Agrega un producto al carrito por su ID (usado por el autocompletado)
 function agregarProductoPorId(id){
   const p=productos.find(x=>x.id===id);
   if(!p){toast('✗ Producto no encontrado','',true);return;}
-  agregarAlCart(p);render();
+  if(!agregarAlCart(p))return;
+  render();_focoCantidad(p.id);
+}
+// Línea del pedido sin cantidad (0 o vacía). Mientras haya una, no se puede
+// agregar otro producto ni ingresar el pedido: así no se va un producto en 0
+// por olvido.
+function _lineaSinCantidad(){ return cart.findIndex(it=>!(Number(it.cantidad)>0)); }
+function _focoCantidad(idOIdx,esIdx){
+  setTimeout(()=>{
+    const i=esIdx?idOIdx:cart.findIndex(it=>it.id===idOIdx);
+    const inp=document.querySelectorAll('#f-items .li')[i]?.querySelector('input[type=number]');
+    if(inp){inp.focus();inp.select();}
+  },30);
 }
 window.agregarProductoPorId=agregarProductoPorId;
 // ── Movimiento de stock: fuente única ────────────────────────
@@ -891,18 +903,26 @@ function aplicarStock(p,delta,modoVenta){
 window.aplicarStock=aplicarStock;
 // Lógica común de agregar al carrito
 function agregarAlCart(p){
+  // No se agrega otro producto mientras alguna línea siga sin cantidad.
+  const sinCant=_lineaSinCantidad();
+  if(sinCant>=0){
+    toast('Poné la cantidad primero','"'+cart[sinCant].nombre+'" está en 0. Escribí cuántos van antes de agregar otro producto.',true);
+    _focoCantidad(sinCant,true);
+    return false;
+  }
   // Todo producto que se maneja por caja entra al pedido POR CAJA por defecto
   // (se puede cambiar a "por unidad" en el selector de la línea).
   const modoDefault=(p.tipoEmpaque==='caja'||p.tipoEmpaque==='caja_unidad')?'caja':'unidad';
   const ex=cart.find(c=>c.id===p.id&&c.modoVenta===modoDefault);
-  if(ex)ex.cantidad++;
+  if(ex){ toast('Ya está en el pedido','"'+p.nombre+'" ya está agregado: cambiá su cantidad.'); _focoCantidad(cart.indexOf(ex),true); return false; }
   else{
     const modoVenta=modoDefault;
     const pc=precioCliente(clienteSel(),p);
     const precio0=(p.tipoEmpaque==='caja_unidad'&&modoVenta==='unidad')?(Number(p.precioUnidad)||(p.unidadesPorCaja?+(pc/Number(p.unidadesPorCaja)).toFixed(2):pc)):pc;
-    cart.push({id:p.id,codigo:p.codigo,nombre:p.nombre,precio:precio0,unidad:p.unidad,cantidad:1,descuento:0,stock:p.stock,
+    cart.push({id:p.id,codigo:p.codigo,nombre:p.nombre,precio:precio0,unidad:p.unidad,cantidad:0,descuento:0,stock:p.stock,
       tipoEmpaque:p.tipoEmpaque||'unidad',unidadesPorCaja:p.unidadesPorCaja,modoVenta});
   }
+  return true;
 }
 window.addPedidoProducto=addPedidoProducto;
 // Cambiar entre vender unidad o caja en una línea del pedido
@@ -934,7 +954,7 @@ function render(){
     }
     return p.stock+oldQ; // vende unidades
   };
-  $('#f-items').innerHTML=cart.map((it,i)=>{const a=avail(it);const ex=it.cantidad>a;
+  $('#f-items').innerHTML=cart.map((it,i)=>{const a=avail(it);const ex=it.cantidad>a;const cero=!(Number(it.cantidad)>0);
     const esCajaUnidad=it.tipoEmpaque==='caja_unidad';
     const selModo=esCajaUnidad?`<select onchange="setModoVenta(${i},this.value)" style="font-size:11px;padding:3px 5px;margin-top:3px">
         <option value="unidad" ${it.modoVenta==='unidad'?'selected':''}>por unidad</option>
@@ -943,7 +963,7 @@ function render(){
     const unidadTxt=it.modoVenta==='caja'?'caja':(it.unidad||'und');
     return `<div class="li">
     <div><div class="nm">${it.nombre}</div><div class="sk">${it.codigo} · <span class="${ex?'stk low':''}">${a===Infinity?'servicio · sin inventario':`disp. ${a} ${unidadTxt}${a!==1?'s':''}`}</span>${selModo}</div></div>
-    <input type="number" min="1" value="${it.cantidad}" style="${ex?'border-color:var(--danger)':''}" oninput="updLive(${i},'cantidad',this.value)" onblur="render()">
+    <input type="number" min="0" value="${it.cantidad}" placeholder="0" style="${ex?'border-color:var(--danger)':(cero?'border-color:var(--warn);background:var(--warn-bg)':'')}" title="${cero?'Escribí la cantidad':''}" oninput="updLive(${i},'cantidad',this.value)" onblur="render()">
     <input type="number" min="0" step="0.01" value="${it.precio}" oninput="updLive(${i},'precio',this.value)" onblur="render()">
     <input type="number" min="0" step="0.01" value="${it.descuento}" oninput="updLive(${i},'descuento',this.value)" onblur="render()">
     <div style="text-align:right;font-weight:600" class="num">${money(_impLin(it))}</div>
@@ -955,7 +975,9 @@ function render(){
   if(sin.length)$('#n-stk').querySelector('span').textContent='Inventario insuficiente: '+sin.map(it=>`${it.nombre} (disp. ${avail(it)})`).join(', ');
   $('#f-go').textContent=editId?'Guardar cambios':'Ingresar pedido';
   $('#f-cancel').style.display=editId?'block':'none';
-  $('#f-go').disabled=!cart.length||sin.length>0;
+  const nCero=cart.filter(it=>!(Number(it.cantidad)>0)).length;
+  $('#f-go').disabled=!cart.length||sin.length>0||nCero>0;
+  if($('#f-go'))$('#f-go').title=nCero?'Hay '+nCero+' producto'+(nCero!==1?'s':'')+' sin cantidad':'';
   toggleBtnPrecios();
 }
 window.upd=(i,k,v)=>{cart[i][k]=Number(v)||0;render();};
@@ -972,6 +994,8 @@ window.updLive=(i,k,v)=>{
   if($('#s-base'))$('#s-base').textContent=money(total/1.12);
   if($('#s-iva'))$('#s-iva').textContent=money(total-total/1.12);
   if($('#s-tot'))$('#s-tot').textContent=money(total);
+  // Con la cantidad puesta se habilita "Ingresar pedido" (sin esperar a salir del campo)
+  if(k==='cantidad'&&$('#f-go')){const sin=cart.some(x=>!(Number(x.cantidad)>0));if(sin)$('#f-go').disabled=true;}
   // Actualiza el subtotal visible de la fila editada
   const fila=document.querySelectorAll('.li')[i];
   if(fila){const sub=fila.querySelector('.num');if(sub)sub.textContent=money(_impLin(cart[i]));}
@@ -983,6 +1007,7 @@ $('#f-go').onclick=async()=>{
   if(_guardandoPedido)return; // ya se está guardando este pedido; ignorar el 2º clic
   const cli=clientes.find(c=>c.id===Number($('#f-cli').value));
   if(!cli){toast('Seleccioná un cliente','Buscá por nombre o NIT en el campo de cliente',true);return;}
+  {const i0=_lineaSinCantidad();if(i0>=0){toast('Falta una cantidad','"'+cart[i0].nombre+'" está en 0. Poné la cantidad o quitalo del pedido.',true);_focoCantidad(i0,true);return;}}
   if(esVentas()&&cli.vendedorId!==miVendedorId()){toast('Cliente no asignado','Solo podés crear pedidos para tus clientes',true);return;}
   // Multiempresa: el cliente tiene que ser de la empresa del pedido (la activa,
   // o la del pedido original si se está editando), y los productos de la misma
