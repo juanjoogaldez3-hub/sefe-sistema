@@ -1024,18 +1024,25 @@ async function guardarUsuario(u){
 // Guardar/actualizar un vendedor
 async function guardarVendedor(v){
   const row = {nombre:v.nombre};
+  // Desde Usuarios → Vendedores se elige la empresa (null = las dos) y si
+  // está activo; el resto de pantallas solo cambia el nombre.
+  if (Object.prototype.hasOwnProperty.call(v,'empresa') && !v._nuevo) row.empresa = v.empresa || null;
+  if (typeof v.activo === 'boolean') row.activo = v.activo;
   if (v._nuevo) {
     delete v._nuevo;
-    // Multiempresa: un vendedor nuevo nace marcado con la empresa activa.
-    // (Los compartidos — que se ven en las dos — se dejan en NULL por SQL.)
-    row.empresa = (typeof empresaParaNuevo==='function') ? empresaParaNuevo() : (v.empresa||'SEFE');
+    // Multiempresa: un vendedor nuevo nace marcado con la empresa activa,
+    // salvo que se haya elegido otra (o null = compartido, se ve en las dos).
+    row.empresa = Object.prototype.hasOwnProperty.call(v,'empresa') ? (v.empresa||null)
+      : ((typeof empresaParaNuevo==='function') ? empresaParaNuevo() : 'SEFE');
     const {data,error} = await sb.from('vendedores').insert(row).select().single();
-    if(error){console.error('Error guardando vendedor:',error); v._nuevo=true;}
-    else { v.id = data.id; v.empresa = data.empresa; }
+    if(error){console.error('Error guardando vendedor:',error); v._nuevo=true; return false;}
+    else { v.id = data.id; v.empresa = data.empresa; v.activo = data.activo; }
   } else {
-    const {error} = await sb.from('vendedores').update(row).eq('id', v.id);
-    if(error)console.error('Error actualizando vendedor:',error);
+    const {data,error} = await sb.from('vendedores').update(row).eq('id', v.id).select('id');
+    if(error){console.error('Error actualizando vendedor:',error); return false;}
+    if(!data||!data.length) return false;
   }
+  return true;
 }
 
 // Guardar/actualizar un piloto

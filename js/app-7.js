@@ -831,9 +831,76 @@ window.openCambiarClave=openCambiarClave;
 function renderUsuarios(){
   $('#t-usr').innerHTML=usuarios.map(u=>`<tr><td style="font-weight:600">${u.nombre}</td><td style="color:var(--muted)">${u.correo||'—'}</td><td><span class="badge b-info">${ROLES[u.rol]?.label||u.rol}</span></td><td><span class="badge ${u.activo?'b-ok':'b-muted'}">${u.activo?'Activo':'Inactivo'}</span></td><td><div class="acts"><button class="btn btn-ghost btn-sm" onclick="openUsuario(${u.id})">Editar</button>${currentRole==='admin'&&u.correo?`<button class="btn btn-ghost btn-sm" style="color:var(--blue)" onclick="openCambiarClave(${u.id})">Clave</button>`:''}${u.nombre!==currentUser?`<button class="btn btn-ghost btn-sm" onclick="toggleUsuario(${u.id})">${u.activo?'Desactivar':'Activar'}</button>`:''}</div></td></tr>`).join('');
   enhanceTable('t-usr');
+  renderVendedoresAdmin();
   renderPermisos();
   renderDashboardConfig();
 }
+
+// ── VENDEDORES (con o sin usuario) ───────────────────────────────────
+// Un vendedor es a quien se le asignan clientes y ventas. Puede tener
+// usuario para entrar al sistema (se crea desde "Nuevo usuario") o no
+// tenerlo (un canal como WHATICKET, "Oficina", alguien que solo aparece en
+// reportes). Acá se crean los SIN usuario y se edita cualquiera: nombre,
+// empresa (o las dos) y si está activo. Un inactivo deja de salir para
+// asignar a clientes nuevos, pero sus ventas siguen en los reportes.
+function _vendEmpTxt(e){ return e?String(e):'SEFE y LAML'; }
+function renderVendedoresAdmin(){
+  const tb=document.getElementById('t-vend'); if(!tb)return;
+  const lista=(vendedores||[]).slice().sort((a,b)=>((a.activo===false)-(b.activo===false))||String(a.nombre||'').localeCompare(String(b.nombre||''),'es'));
+  tb.innerHTML=lista.length?lista.map(v=>{
+    const us=(usuarios||[]).filter(u=>u.vendedorId===v.id);
+    const nCli=(clientes||[]).filter(c=>c.vendedorId===v.id).length;
+    return `<tr${v.activo===false?' style="opacity:.55"':''}><td style="font-weight:600">${escHtml(v.nombre||'')}</td>
+      <td>${v.empresa?`<span class="badge b-info">${escHtml(_vendEmpTxt(v.empresa))}</span>`:'<span class="badge b-ok">SEFE y LAML</span>'}</td>
+      <td>${us.length?us.map(u=>escHtml(u.nombre)).join(', '):'<span style="color:var(--muted)">Sin usuario</span>'}</td>
+      <td class="num">${nCli}</td>
+      <td><span class="badge ${v.activo===false?'b-muted':'b-ok'}">${v.activo===false?'Inactivo':'Activo'}</span></td>
+      <td style="text-align:right"><button class="btn btn-ghost btn-sm" onclick="openVendedor(${v.id})">Editar</button></td></tr>`;
+  }).join(''):'<tr><td colspan="6" class="empty">No hay vendedores.</td></tr>';
+}
+window.renderVendedoresAdmin=renderVendedoresAdmin;
+function openVendedor(id){
+  const v=id!=null?(vendedores||[]).find(x=>x.id===id):null;
+  const emps=(typeof empresas!=='undefined'?empresas:[]).filter(e=>e.activo!==false);
+  const empSel=v?(v.empresa||''):((typeof empresaActiva!=='undefined'&&empresaActiva)||'SEFE');
+  const us=v?(usuarios||[]).filter(u=>u.vendedorId===v.id):[];
+  const nCli=v?(clientes||[]).filter(c=>c.vendedorId===v.id).length:0;
+  openMod(v?'Editar vendedor':'Nuevo vendedor (sin usuario)',`
+    <div class="row"><div><label>Nombre del vendedor</label><input id="vd-nom" value="${v?escHtml(v.nombre||''):''}" placeholder="Ej. Carlos Pérez, WHATICKET, Oficina" maxlength="80"></div></div>
+    ${emps.length>1?`<div class="row"><div><label>Empresa</label><select id="vd-emp">
+      ${emps.map(e=>`<option value="${escHtml(e.codigo)}"${empSel===e.codigo?' selected':''}>${escHtml(_vendEmpTxt(e.codigo))}</option>`).join('')}
+      <option value=""${empSel===''?' selected':''}>Las dos (SEFE y LAML)</option></select></div></div>`:''}
+    ${v?`<div class="row"><div><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="vd-act" ${v.activo!==false?'checked':''} style="width:auto;margin:0"> Activo <span style="color:var(--muted-2);font-weight:400">(si lo desactivás, deja de salir para asignar; sus ventas siguen en los reportes)</span></label></div></div>`:''}
+    <div class="note n-ok" style="margin-bottom:0"><svg viewBox="0 0 24 24"><path d="M12 16v-4M12 8h.01"/><circle cx="12" cy="12" r="10"/></svg><span>${v
+      ?`${us.length?'Usuario ligado: <b>'+us.map(u=>escHtml(u.nombre)).join(', ')+'</b>. ':'Sin usuario. '}${nCli} cliente${nCli!==1?'s':''} asignado${nCli!==1?'s':''}. Cambiar el nombre no cambia las ventas ya hechas (guardan el nombre de ese momento).`
+      :'Este vendedor <b>no entra al sistema</b>: sirve para asignarle clientes y ventas y verlo en los reportes. Si necesita entrar, crealo desde <b>Nuevo usuario</b> con rol Ventas.'}</span></div>`,
+  async ()=>{
+    const nom=($('#vd-nom').value||'').trim().replace(/\s+/g,' ');
+    if(!nom){toast('Falta el nombre','Escribí el nombre del vendedor',true);return;}
+    const emp=$('#vd-emp')?($('#vd-emp').value||null):((typeof empresaActiva!=='undefined'&&empresaActiva)||'SEFE');
+    const choca=(vendedores||[]).find(x=>x.id!==(v&&v.id)&&String(x.nombre||'').trim().toLowerCase()===nom.toLowerCase()&&(!x.empresa||!emp||x.empresa===emp));
+    if(choca){toast('Ya existe','Ya hay un vendedor "'+choca.nombre+'" en '+_vendEmpTxt(choca.empresa)+'.',true);return;}
+    if(v){
+      const antes={nombre:v.nombre,empresa:v.empresa||null,activo:v.activo!==false};
+      const nuevo={...v,nombre:nom,empresa:emp,activo:$('#vd-act')?$('#vd-act').checked:true};
+      const ok=await guardarVendedor(nuevo);
+      if(!ok){toast('✕ No se guardó','La base no aceptó el cambio. Revisá tu conexión o permisos.',true);return;}
+      Object.assign(v,{nombre:nuevo.nombre,empresa:nuevo.empresa,activo:nuevo.activo});
+      const cambios=[]; if(antes.nombre!==v.nombre)cambios.push('nombre: '+antes.nombre+' → '+v.nombre); if((antes.empresa||'')!==(v.empresa||''))cambios.push('empresa: '+_vendEmpTxt(antes.empresa)+' → '+_vendEmpTxt(v.empresa)); if(antes.activo!==v.activo)cambios.push(v.activo?'reactivado':'desactivado');
+      logAudit('Vendedor editado',v.nombre+(cambios.length?' · '+cambios.join(' · '):' · sin cambios'));
+      closeMod(); renderUsuarios(); toast('✓ Vendedor guardado',v.nombre);
+    }else{
+      const nv={id:null,nombre:nom,empresa:emp,activo:true,_nuevo:true};
+      const ok=await guardarVendedor(nv);
+      if(!ok||nv.id==null){toast('✕ No se creó','La base no aceptó el vendedor. Revisá tu conexión o permisos.',true);return;}
+      vendedores.push(nv);
+      if(typeof vendN!=='undefined'&&nv.id>=vendN)vendN=nv.id+1;
+      logAudit('Vendedor creado',nom+' · '+_vendEmpTxt(emp)+' · sin usuario');
+      closeMod(); renderUsuarios(); toast('✓ Vendedor creado',nom+' · '+_vendEmpTxt(emp));
+    }
+  });
+}
+window.openVendedor=openVendedor;
 
 const MODULOS_PERMISOS=[
   {key:'panel',lbl:'Dashboard',grp:'Módulos'},
@@ -1018,7 +1085,7 @@ async function togglePermiso(rol,key,val){
 }
 window.togglePermiso=togglePermiso;
 function openUsuario(id){const u=id?usuarios.find(x=>x.id===id):null;
-  const vendOpts=`<option value="">Sin asignar</option>`+vendedores.map(v=>`<option value="${v.id}" ${u&&u.vendedorId===v.id?'selected':''}>${v.nombre}</option>`).join('');
+  const vendOpts=`<option value="">Sin asignar</option>`+vendedores.filter(v=>v.activo!==false||(u&&u.vendedorId===v.id)).map(v=>`<option value="${v.id}" ${u&&u.vendedorId===v.id?'selected':''}>${v.nombre}</option>`).join('');
   const pilOpts=`<option value="">Sin asignar</option>`+pilotos.map(p=>`<option value="${p.id}" ${u&&u.pilotoId===p.id?'selected':''}>${p.nombre}</option>`).join('');
   openMod(u?'Editar usuario':'Nuevo usuario',`
   <div class="row"><div><label>Nombre</label><input id="u-nom" value="${u?u.nombre:''}"></div></div>
