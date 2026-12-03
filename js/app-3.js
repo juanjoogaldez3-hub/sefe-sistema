@@ -337,6 +337,25 @@ window.anularNotaCD=id=>{const d=documentos.find(x=>x.id===id);if(!d)return;
   else toast('✓ '+(TIPO_LBL[d.tipoDoc]||['Documento'])[0]+' anulada');
   renderDocs();};
 
+// Pie de "quien recibe" de la Nota de préstamo / Nota de envío. Si ya se
+// entregó en ruta, se llena con la firma (de la tabla de evidencias, traída
+// al abrir), el nombre de quien recibió y la fecha y hora de la entrega.
+function _firmaRecepcionNota(f,margen,lblFecha){
+  const ei=(f&&f.entregaInfo)||{};
+  const entregado=f&&f.estadoEntrega==='entregado';
+  const firma=entregado?((f._evid&&f._evid.firma)||ei.firma||''):'';
+  const nombre=entregado?(ei.recibe||(f._evid&&f._evid.recibe)||''):'';
+  const fecha=entregado&&ei.fecha?fdatehora(ei.fecha):'';
+  const esc=v=>String(v||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const celda=(contenido,lbl)=>`<div style="text-align:center;display:flex;flex-direction:column;justify-content:flex-end">
+      <div style="min-height:${firma?72:0}px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:4px">${contenido}</div>
+      <div style="border-top:1.2px solid #aeb3a2;padding-top:7px;font-size:11px;color:#7a7f6e">${lbl}</div></div>`;
+  return `<div style="margin-top:${firma?Math.max(20,margen-34):margen}px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:26px">
+      ${celda(firma?`<img src="${firma}" alt="Firma" style="max-width:190px;max-height:70px">`:'','Firma de quien recibe')}
+      ${celda(nombre?`<span style="font-family:var(--disp);font-size:14px;font-weight:700;color:#1c1f17">${esc(nombre)}</span>`:'','Nombre de quien recibe')}
+      ${celda(fecha?`<span style="font-size:13px;font-weight:600;color:#1c1f17">${esc(fecha)}</span>`:'',lblFecha)}
+    </div>`;
+}
 function notaPrestamoHTML(f){
   const cli=clientes.find(c=>c.id===f.clienteId)||{};
   const dir=cli.direccion||'';
@@ -398,11 +417,7 @@ function notaPrestamoHTML(f){
       <div style="font-family:var(--disp);font-size:14px;font-weight:700">${firmante}</div>
       <div style="font-size:11.5px;color:#7a7f6e">${marcaActiva().membrete}</div>
     </div></div>
-    <div style="margin-top:46px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:26px">
-      <div style="text-align:center"><div style="border-top:1.2px solid #aeb3a2;padding-top:7px;font-size:11px;color:#7a7f6e">Firma de quien recibe</div></div>
-      <div style="text-align:center"><div style="border-top:1.2px solid #aeb3a2;padding-top:7px;font-size:11px;color:#7a7f6e">Nombre de quien recibe</div></div>
-      <div style="text-align:center"><div style="border-top:1.2px solid #aeb3a2;padding-top:7px;font-size:11px;color:#7a7f6e">Fecha de recepción</div></div>
-    </div>
+    ${_firmaRecepcionNota(f,46,'Fecha de recepción')}
   </div>`;
 }
 function notaEnvioHTML(f){
@@ -477,11 +492,7 @@ function notaEnvioHTML(f){
       <div style="font-family:var(--disp);font-size:14px;font-weight:700">${firmante}</div>
       <div style="font-size:11.5px;color:#7a7f6e">Entregado por · ${marcaActiva().membrete}</div>
     </div></div>
-    <div style="margin-top:52px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:26px">
-      <div style="text-align:center"><div style="border-top:1.2px solid #aeb3a2;padding-top:7px;font-size:11px;color:#7a7f6e">Firma de quien recibe</div></div>
-      <div style="text-align:center"><div style="border-top:1.2px solid #aeb3a2;padding-top:7px;font-size:11px;color:#7a7f6e">Nombre de quien recibe</div></div>
-      <div style="text-align:center"><div style="border-top:1.2px solid #aeb3a2;padding-top:7px;font-size:11px;color:#7a7f6e">Fecha y hora de recepción</div></div>
-    </div>
+    ${_firmaRecepcionNota(f,52,'Fecha y hora de recepción')}
   </div>`;
 }
 let _docSedeId=null;
@@ -497,7 +508,7 @@ function editarSedeNP(){
       f.sede=(($('#np-sede')?.value)||'').trim()||null;
       if(typeof guardarDocumento==='function')guardarDocumento(f);
       closeMod();
-      $('#doc-sheet').innerHTML=notaPrestamoHTML(f);
+      $('#doc-sheet').innerHTML=notaPrestamoHTML(f)+((f.estadoEntrega==='entregado'&&typeof reciboEntregaHTML==='function')?reciboEntregaHTML(f):'');
       logAudit('Sede en NP',refPed(f)+' · '+(f.sede||'(sin sede)'));
       toast('✓ Sede actualizada',f.sede||'Sede quitada');
     });
@@ -548,15 +559,18 @@ async function verDoc(id){
   window._pdfActual=null;
   window._pdfNombre=null;
 
+  // Nota de préstamo / envío: la firma de la entrega va en el pie de la nota,
+  // y abajo el comprobante completo (foto, observación, parciales, intentos).
+  const _compNota=()=>(f.entregaInfo&&(f.estadoEntrega==='entregado'||(f.entregaInfo.intentos&&f.entregaInfo.intentos.length)||(f.entregaInfo.parciales&&f.entregaInfo.parciales.length))&&typeof reciboEntregaHTML==='function')?reciboEntregaHTML(f):'';
   if(f.tipoDoc==='prestamo'){
     $('#doc-bar-t').textContent=TIPO_TIT[f.tipoDoc]+'  ·  PED-'+padn(f.numero);
-    $('#doc-sheet').innerHTML=notaPrestamoHTML(f);
+    $('#doc-sheet').innerHTML=notaPrestamoHTML(f)+_compNota();
     $('#docov').classList.add('show');
     return;
   }
   if(f.tipoDoc==='envio'){
     $('#doc-bar-t').textContent=TIPO_TIT[f.tipoDoc]+'  ·  PED-'+padn(f.numero);
-    $('#doc-sheet').innerHTML=notaEnvioHTML(f);
+    $('#doc-sheet').innerHTML=notaEnvioHTML(f)+_compNota();
     $('#docov').classList.add('show');
     return;
   }
