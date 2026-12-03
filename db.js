@@ -131,26 +131,7 @@ async function cargarTodo() {
     compras = (rCompras.data||[]).map(c=>mapCompraFromDB(c, rPagos.data||[]));
     usuarios = (rUsuarios.data||[]).map(mapUsuarioFromDB);
     // Roles: reconstruir el objeto ROLES
-    (rRoles.data||[]).forEach(r=>{
-      // views puede venir como array, como string "ALL", o como texto JSON sin parsear
-      let views = r.views;
-      if (typeof views === 'string') {
-        if (views === 'ALL') {
-          views = 'ALL';
-        } else {
-          try { views = JSON.parse(views); } catch(e) { views = []; }
-        }
-      }
-      if (Array.isArray(views) && views.length === 1 && views[0] === 'ALL') views = 'ALL';
-      ROLES[r.rol] = {
-        label:r.label,
-        views: views,
-        anular:r.anular, facturar:r.facturar, crearCliente:r.crear_cliente,
-        editarInventario:r.editar_inventario, registrarAbono:r.registrar_abono,
-        readonly:r.readonly, compraEspecial:r.compra_especial, asignarPiloto:r.asignar_piloto,
-        convertirCajas:r.convertir_cajas
-      };
-    });
+    (rRoles.data||[]).forEach(aplicarFilaRol);
     // Auditoría
     // Sólo se baja el ÚLTIMO registro de auditoría (para la cadena de hashes y
     // el correlativo). El historial completo se carga a pedido al abrir el
@@ -619,6 +600,31 @@ async function guardarAbono(documentoId, ab){
   if(error){console.error(error); _avisoCandadoEmpresa(error);} else ab._id = data.id;
 }
 
+// Una fila de la tabla roles → ROLES[rol]. La usa la carga inicial y la
+// sincronización en vivo (cuando se cambia un permiso, se aplica sin F5).
+function aplicarFilaRol(r){
+  if(!r||!r.rol)return;
+  // views puede venir como array, como string "ALL", o como texto JSON sin parsear
+  let views = r.views;
+      if (typeof views === 'string') {
+        if (views === 'ALL') {
+          views = 'ALL';
+        } else {
+          try { views = JSON.parse(views); } catch(e) { views = []; }
+        }
+      }
+      if (Array.isArray(views) && views.length === 1 && views[0] === 'ALL') views = 'ALL';
+      ROLES[r.rol] = {
+        label:r.label,
+        views: views,
+        anular:r.anular, facturar:r.facturar, crearCliente:r.crear_cliente,
+        editarInventario:r.editar_inventario, registrarAbono:r.registrar_abono,
+        readonly:r.readonly, compraEspecial:r.compra_especial, asignarPiloto:r.asignar_piloto,
+        convertirCajas:r.convertir_cajas
+      };
+    
+}
+if(typeof window!=='undefined')window.aplicarFilaRol=aplicarFilaRol;
 function mapParadaRutaFromDB(p){
   return { id:p.id, pilotoId:p.piloto_id, motivo:p.motivo||'', titulo:p.titulo||'', nota:p.nota||'', direccion:p.direccion||'',
     lat:(p.lat!=null?Number(p.lat):null), lng:(p.lng!=null?Number(p.lng):null),

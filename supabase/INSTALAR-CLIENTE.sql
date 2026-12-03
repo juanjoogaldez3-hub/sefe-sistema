@@ -7,7 +7,7 @@
 --
 -- QUÉ ES: todo lo que necesita la base de un cliente nuevo, en
 -- una sola pegada. Tablas, seguridad (RLS capa 1 y 2), índices y
--- secuencias. Reemplaza correr las 49 migraciones una por una.
+-- secuencias. Reemplaza correr las 50 migraciones una por una.
 --
 -- CÓMO SE USA (una sola vez, en la base NUEVA y VACÍA del cliente):
 --   1. Crear el proyecto en Supabase (queda vacío).
@@ -16,7 +16,7 @@
 --   4. Al final deben verse las tablas creadas, sin errores.
 --
 -- Es idempotente: si se corre de más, no rompe nada.
--- Incluye 49 migraciones, en este orden:
+-- Incluye 50 migraciones, en este orden:
 --   01. 20260101000000_baseline_esquema.sql
 --   02. 20260805000000_base_historico.sql
 --   03. 20260812024415_realtime.sql
@@ -66,6 +66,7 @@
 --   47. 20261127160000_paradas_borrar_logistica.sql
 --   48. 20261127200000_programar_fecha_entregas.sql
 --   49. 20261201120000_compras_borrar_oc_pendiente.sql
+--   50. 20261203120000_realtime_tablas_nuevas.sql
 -- ============================================================
 
 
@@ -3866,4 +3867,36 @@ create policy sefe_borrar on public.compras for delete to authenticated
       )
     )
   );
+
+
+-- ╔══════════════════════════════════════════════════════════╗
+-- ║  20261203120000_realtime_tablas_nuevas.sql               ║
+-- ╚══════════════════════════════════════════════════════════╝
+
+-- ============================================================
+-- SEFE · Sincronización en vivo para las tablas nuevas
+-- ============================================================
+-- realtime.js escucha los cambios de la base y los muestra sin F5. Solo
+-- llegan los cambios de las tablas que están en la publicación
+-- "supabase_realtime". Las de los módulos más nuevos no estaban:
+--   paradas_ruta  · Despachos / Mis entregas (paradas manuales)
+--   cuadres_ruta  · cierre del Cuadre de repartidores
+--   pedidos_web   · pedidos de la tienda en línea
+--   vendedores    · Usuarios → Vendedores
+--   roles         · permisos por rol
+--   ajustes       · configuración (plan de compras, metas, tienda)
+-- RLS sigue aplicando: cada usuario recibe solo lo que puede leer.
+-- Seguro de correr de más: solo agrega las que falten y existan.
+-- ============================================================
+do $$
+declare t text;
+begin
+  foreach t in array array['paradas_ruta','cuadres_ruta','pedidos_web','vendedores','roles','ajustes'] loop
+    if to_regclass('public.'||t) is not null
+       and not exists (select 1 from pg_publication_tables
+                        where pubname='supabase_realtime' and schemaname='public' and tablename=t) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end $$;
 

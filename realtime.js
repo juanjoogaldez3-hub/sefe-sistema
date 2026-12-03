@@ -178,6 +178,78 @@
       map: mapUsuarioFromDB,
       vistas: ['usuarios'],
     },
+    vendedores: {
+      arr: () => vendedores,
+      // La app guarda la fila tal cual viene de la base.
+      map: (f) => ({ id: f.id, nombre: f.nombre, activo: f.activo, creado: f.creado, empresa: f.empresa }),
+      identidad: ['nombre', 'empresa'],
+      vistas: ['usuarios', 'clientes', 'panel'],
+    },
+
+    // ── Despachos: paradas manuales de ruta ─────────────────
+    //  Si logística agrega o mueve una parada, al piloto le aparece en
+    //  Mis entregas y en su dashboard sin recargar.
+    paradas_ruta: {
+      arr: () => paradasRuta,
+      map: mapParadaRutaFromDB,
+      conservar: ['eta'],              // la hora estimada se calcula en el navegador
+      identidad: ['titulo', 'pilotoId', 'creadaPor'],
+      vistas: ['despachos', 'misentregas', 'panel', 'cuadre', 'evidencias'],
+    },
+
+    // ── Tablas que no viven en un array normal (manejo propio) ──
+    //  `propio(evento)` aplica el cambio y devuelve true si hay que redibujar.
+    cuadres_ruta: {
+      // Los cuadres cerrados se leen a pedido por día: se marca para releer.
+      propio: () => {
+        try { if (typeof _cuadresCargados !== 'undefined') _cuadresCargados = null; } catch (e) {}
+        try { if (typeof _ppCuadre !== 'undefined') _ppCuadre = null; } catch (e) {}
+        return true;
+      },
+      vistas: ['cuadre', 'panel'],
+    },
+    pedidos_web: {
+      // Pedidos de la tienda en línea: se parcha la lista del módulo (si ya
+      // se cargó) y se actualiza el contador del menú.
+      propio: (ev) => {
+        try {
+          if (typeof _twPedidos !== 'undefined' && Array.isArray(_twPedidos)) {
+            const id = (ev.new && ev.new.id) || (ev.old && ev.old.id);
+            const i = _twPedidos.findIndex((x) => x.id === id);
+            if (ev.eventType === 'DELETE') { if (i >= 0) _twPedidos.splice(i, 1); }
+            else if (i >= 0) _twPedidos[i] = ev.new;
+            else _twPedidos.unshift(ev.new);
+          }
+        } catch (e) {}
+        try { if (typeof _twContarNuevos === 'function') _twContarNuevos(); } catch (e) {}
+        return true;
+      },
+      vistas: ['tiendaweb'],
+    },
+    ajustes: {
+      propio: (ev) => {
+        if (typeof ajustes === 'undefined' || !ajustes) return false;
+        const fila = ev.new && ev.new.clave ? ev.new : null;
+        if (ev.eventType === 'DELETE') { if (ev.old && ev.old.clave) delete ajustes[ev.old.clave]; return true; }
+        if (!fila) return false;
+        let v = fila.valor; if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) {} }
+        if (JSON.stringify(ajustes[fila.clave]) === JSON.stringify(v)) return false; // eco propio
+        ajustes[fila.clave] = v;
+        return true;
+      },
+      vistas: ['panel', 'plancompras', 'tiendaweb'],
+    },
+    roles: {
+      // Un permiso cambiado en Usuarios → Permisos se aplica al instante
+      // en las pantallas abiertas (menú incluido), sin cerrar sesión.
+      propio: (ev) => {
+        if (!ev.new || typeof aplicarFilaRol !== 'function') return false;
+        aplicarFilaRol(ev.new);
+        try { if (typeof aplicarPermisosUI === 'function') aplicarPermisosUI(); } catch (e) {}
+        return true;
+      },
+      vistas: ['usuarios'],
+    },
 
     // ── Auditoría ───────────────────────────────────────────
     //  Cada acción del sistema escribe acá, así que es la tabla
@@ -213,6 +285,10 @@
     auditoria: 'renderAuditoria',
     despachos: 'renderDespachos',
     misentregas: 'renderMisEntregas',
+    evidencias: 'renderEvidencias',
+    cuadre: 'renderCuadre',
+    plancompras: 'renderPlanCompras',
+    tiendaweb: 'renderTiendaWeb',
   };
 
   // ============================================================
@@ -469,7 +545,7 @@
     if (!cfg) return;
     let cambio = false;
     try {
-      cambio = cfg.anidado ? aplicarAnidado(cfg.anidado, evento) : aplicarPlano(cfg, evento);
+      cambio = cfg.propio ? cfg.propio(evento) : (cfg.anidado ? aplicarAnidado(cfg.anidado, evento) : aplicarPlano(cfg, evento));
     } catch (e) {
       console.error('[realtime] error aplicando cambio de ' + tabla, e);
       return;

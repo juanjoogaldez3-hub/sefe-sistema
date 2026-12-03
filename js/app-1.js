@@ -1022,14 +1022,41 @@ async function _chequearVersion(){
     if(!r.ok)return;
     const txt=await r.text();
     const m=txt.match(/window\.APP_VERSION\s*=\s*'([^']+)'/);
-    if(m&&m[1]&&m[1]!==window.APP_VERSION)_mostrarBannerVersion();
+    if(m&&m[1]&&m[1]!==window.APP_VERSION){ _verNueva=true; _mostrarBannerVersion(); _intentarAutoActualizar(); }
   }catch(e){/* sin conexión: no molestar */}
 }
+// ── Actualización automática SIN sacar a nadie de lo que está haciendo ──
+// Cuando hay versión nueva, el sistema se recarga solo, pero ÚNICAMENTE si la
+// persona no está trabajando: sin ventana abierta, sin el cursor en un campo,
+// sin un pedido/cotización/compra a medio armar y sin haber tocado nada en
+// los últimos 2 minutos. Si está trabajando, queda la barra verde y se vuelve
+// a probar cada 30 segundos hasta que esté libre. Al recargar vuelve a la
+// misma pantalla (va en la dirección #vista).
+let _verNueva=false, _verAutoTimer=null, _ultimaActividad=Date.now();
+['pointerdown','keydown','input','touchstart','wheel'].forEach(ev=>document.addEventListener(ev,()=>{_ultimaActividad=Date.now();},{passive:true,capture:true}));
+function _estaTrabajando(){
+  if(Date.now()-_ultimaActividad<2*60*1000)return 'actividad';
+  if(document.querySelector('.overlay.show, .doc-overlay.show'))return 'modal';
+  const el=document.activeElement;
+  if(el&&/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)&&el.type!=='hidden'&&!el.readOnly)return 'escribiendo';
+  try{ if(typeof cart!=='undefined'&&Array.isArray(cart)&&cart.length)return 'pedido'; }catch(e){}
+  const ce=document.getElementById('cot-editor'); if(ce&&ce.offsetParent!=null)return 'cotizacion';
+  const vista=(document.querySelector('.view.active')||{}).id||'';
+  if(vista==='v-nuevacompra')return 'compra';
+  return null;
+}
+function _intentarAutoActualizar(){
+  if(!_verNueva)return;
+  clearTimeout(_verAutoTimer);
+  if(!_estaTrabajando()){ try{ if(typeof guardarBorrador==='function')guardarBorrador(); }catch(e){} location.reload(); return; }
+  _verAutoTimer=setTimeout(_intentarAutoActualizar,30000);
+}
+if(typeof window!=='undefined'){window._estaTrabajando=_estaTrabajando;window._intentarAutoActualizar=_intentarAutoActualizar;}
 function _mostrarBannerVersion(){
   if(document.getElementById('ver-banner'))return;
   const b=document.createElement('div');b.id='ver-banner';
   b.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99990;background:#173916;color:#fff;padding:12px 16px;display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;box-shadow:0 -6px 24px rgba(0,0,0,.28);font-size:13.5px';
-  b.innerHTML='<span>🔄 Hay una <b>versión nueva</b> del sistema. Actualizá para tener los últimos cambios y evitar errores.</span><button onclick="location.reload()" style="background:#A8C038;color:#14210a;border:0;border-radius:8px;padding:8px 18px;font-weight:700;cursor:pointer">Actualizar ahora</button>';
+  b.innerHTML='<span>🔄 Hay una <b>versión nueva</b> del sistema. Se actualiza sola cuando termines lo que estás haciendo, o tocá Actualizar.</span><button onclick="location.reload()" style="background:#A8C038;color:#14210a;border:0;border-radius:8px;padding:8px 18px;font-weight:700;cursor:pointer">Actualizar ahora</button>';
   document.body.appendChild(b);
 }
 function _iniciarChequeoVersion(){

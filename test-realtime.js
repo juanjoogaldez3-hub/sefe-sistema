@@ -127,7 +127,8 @@ const esperar = (ms) => new Promise(r => setTimeout(r, ms));
 await esperar(50);
 
 console.log('\n═══ TABLAS SUSCRITAS ═══');
-ok('se suscribió a las 17 tablas', Object.keys(suscripciones).length === 17,
+// 17 originales + vendedores, paradas_ruta, cuadres_ruta, pedidos_web, ajustes, roles (dic-2026)
+ok('se suscribió a las 23 tablas', Object.keys(suscripciones).length === 23,
    'suscritas: ' + Object.keys(suscripciones).length);
 
 console.log('\n═══ 1. TABLA PLANA (documentos) ═══');
