@@ -546,6 +546,9 @@ function _avisoCandadoEmpresa(error){
 }
 if(typeof window!=='undefined')window._avisoCandadoEmpresa=_avisoCandadoEmpresa;
 
+// Sin señal en ruta: si un guardado del repartidor falla por falta de red,
+// queda en la cola del teléfono (cola.js) y se envía solo al volver la señal.
+function _colaRed(err){ return typeof colaEntregas!=='undefined' && colaEntregas.esRepartidor() && colaEntregas.esErrorRed(err); }
 async function guardarDocumento(d){
   // Blindaje: la empresa del documento es la de su cliente (no la que
   // quedó en el formulario). Se fija también en la copia local.
@@ -580,7 +583,9 @@ async function guardarDocumento(d){
     if(error){console.error('Error guardando documento:',error); _avisoCandadoEmpresa(error); d._nuevo=true; return false;}
     d.id = data.id; if(_numBase && data.numero!=null) d.numero = data.numero; return true;
   } else {
-    const {error} = await sb.from('documentos').update(row).eq('id', d.id);
+    let error;
+    try { ({error} = await sb.from('documentos').update(row).eq('id', d.id)); } catch(e){ error=e; }
+    if(error && _colaRed(error)){ colaEntregas.encolar('doc',{id:d.id,row,desc:(d.serie&&d.numeroDte)?d.serie+'-'+d.numeroDte:('#'+d.numero)}); return true; }
     if(error){console.error('Error actualizando documento:',error); _avisoCandadoEmpresa(error); return false;}
     return true;
   }
@@ -662,7 +667,9 @@ async function guardarParadaRuta(p){
     if(error){console.error('Error guardando parada de ruta:',error); p._nuevo=true; return false;}
     p.id = data.id; return true;
   } else {
-    let {data,error} = await sb.from('paradas_ruta').update(row).eq('id', p.id).select('id');
+    let data, error;
+    try { ({data,error} = await sb.from('paradas_ruta').update(row).eq('id', p.id).select('id')); } catch(e){ error=e; }
+    if(error && _colaRed(error)){ colaEntregas.encolar('parada',{id:p.id,row}); return true; }
     if(_sinMotivo(error)){ ({data,error} = await sb.from('paradas_ruta').update(row).eq('id', p.id).select('id')); }
     if(error){console.error('Error actualizando parada de ruta:',error); return false;}
     if(!data||!data.length){console.warn('La base no actualizó la parada '+p.id+' (sin permiso o ya no existe).'); return false;}
@@ -674,7 +681,9 @@ async function guardarEvidenciaParada(paradaId,ev){
   try{
     const row={parada_id:paradaId,firma:ev.firma||null,foto:ev.foto||null,atendio:ev.atendio||null,
       registrado_por:ev.registradoPor||null,registrado_el:ev.registradoEl||new Date().toISOString()};
-    const {error}=await sb.from('paradas_evidencia').upsert(row,{onConflict:'parada_id'});
+    let error;
+    try{ ({error}=await sb.from('paradas_evidencia').upsert(row,{onConflict:'parada_id'})); }catch(e){ error=e; }
+    if(error && _colaRed(error)){ colaEntregas.encolar('evidp',{row}); return true; }
     if(error){console.warn('Evidencia de parada no guardada:',error);return false;}
     return true;
   }catch(e){console.warn('Evidencia de parada no guardada:',e);return false;}
@@ -707,7 +716,9 @@ async function guardarEvidenciaEntrega(docId,ev){
   try{
     const row={documento_id:docId,firma:ev.firma||null,foto:ev.foto||null,recibe:ev.recibe||null,
       registrado_por:ev.registradoPor||null,registrado_el:ev.registradoEl||new Date().toISOString()};
-    const {error}=await sb.from('entregas_evidencia').upsert(row,{onConflict:'documento_id'});
+    let error;
+    try{ ({error}=await sb.from('entregas_evidencia').upsert(row,{onConflict:'documento_id'})); }catch(e){ error=e; }
+    if(error && _colaRed(error)){ colaEntregas.encolar('evid',{row}); return true; }
     if(error){console.warn('Evidencia de entrega no guardada:',error);return false;}
     return true;
   }catch(e){console.warn('Evidencia de entrega no guardada:',e);return false;}
@@ -735,13 +746,19 @@ async function guardarCobroRuta(c){
     procesado_por:c.procesadoPor, procesado_fecha:c.procesadoFecha,
     empresa:c.empresa
   };
+  // Cobro creado sin señal y todavía en la cola: se actualiza ahí mismo.
+  if (c._colaKey && typeof colaEntregas!=='undefined') { colaEntregas.encolar('cobro',{k:c._colaKey,row}); return; }
   if (c._nuevo) {
     delete c._nuevo;
-    const {data,error} = await sb.from('cobros_ruta').insert(row).select().single();
+    let data, error;
+    try { ({data,error} = await sb.from('cobros_ruta').insert(row).select().single()); } catch(e){ error=e; }
+    if(error && _colaRed(error)){ c._colaKey='cobro:'+Date.now()+'-'+Math.random().toString(36).slice(2,7); colaEntregas.encolar('cobro',{k:c._colaKey,row}); return; }
     if(error){console.error('Error guardando cobro en ruta:',error); c._nuevo=true;}
     else c.id = data.id;
   } else {
-    const {error} = await sb.from('cobros_ruta').update(row).eq('id', c.id);
+    let error;
+    try { ({error} = await sb.from('cobros_ruta').update(row).eq('id', c.id)); } catch(e){ error=e; }
+    if(error && _colaRed(error)){ colaEntregas.encolar('cobroU',{id:c.id,row}); return; }
     if(error)console.error('Error actualizando cobro en ruta:',error);
   }
 }

@@ -1035,6 +1035,10 @@ async function _chequearVersion(){
 let _verNueva=false, _verAutoTimer=null, _ultimaActividad=Date.now();
 ['pointerdown','keydown','input','touchstart','wheel'].forEach(ev=>document.addEventListener(ev,()=>{_ultimaActividad=Date.now();},{passive:true,capture:true}));
 function _estaTrabajando(){
+  // Sin señal o con entregas guardadas en el teléfono sin enviar: NO recargar
+  // (sin internet la app no vuelve a abrir, y la cola se envía primero).
+  if(typeof navigator!=='undefined'&&navigator.onLine===false)return 'sin señal';
+  if(window._colaN>0)return 'cola';
   if(Date.now()-_ultimaActividad<2*60*1000)return 'actividad';
   if(document.querySelector('.overlay.show, .doc-overlay.show'))return 'modal';
   const el=document.activeElement;
