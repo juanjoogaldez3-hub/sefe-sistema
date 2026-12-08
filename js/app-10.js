@@ -2220,7 +2220,7 @@ function renderConciliacion(destino){
     const [en,ec]=EST[c.estado]||[c.estado,'b-muted'];
     let btn='';
     if(c.estado==='cobrado')btn='<span style="font-size:11px;color:var(--muted-2)">Piloto debe depositar o entregarlo en Cuadre</span>';
-    else if(c.estado==='recibido'&&puedeProcesar)btn=`<button class="btn btn-primary btn-sm" onclick="procesarCobro(${c.id})">Procesar abono</button>`;
+    else if(c.estado==='recibido'&&puedeProcesar){const _n=_cobrosMismoRecibo(c).length;btn=`<button class="btn btn-primary btn-sm" onclick="procesarCobro(${c.id})">${_n>1?'Procesar recibo ('+_n+' facturas)':'Procesar abono'}</button>`;}
     else if(c.estado==='depositado')btn='<span style="font-size:11px;color:var(--muted-2)">Espera que logística lo reciba en Cuadre</span>';
     else if(c.estado==='recibido')btn='<span style="font-size:11px;color:var(--muted-2)">Espera contabilidad</span>';
     // Otra factura pagada con el MISMO recibo/cheque (ej. una anterior del cliente).
@@ -2265,6 +2265,10 @@ window.recibirCobro=recibirCobro;
 function procesarCobro(id){
   if(!canRegistrarAbono()){toast('Sin permiso','Solo Contabilidad procesa el abono',true);return;}
   const c=cobrosRuta.find(x=>x.id===id);if(!c||c.estado!=='recibido')return;
+  // Mismo recibo con varias facturas (ej. un cheque que pagó 2 facturas):
+  // se procesan JUNTAS para que el banco registre UN solo depósito por el total.
+  const _hnos=_cobrosMismoRecibo(c);
+  if(_hnos.length>1)return _procesarCobroGrupo(_hnos);
   const d=documentos.find(x=>x.id===c.docId);if(!d){toast('Documento no encontrado',null,true);return;}
   _compFoto=null;
   const ai=arInfo(d);const saldo=ai.saldo;
@@ -2325,6 +2329,105 @@ function procesarCobro(id){
     });
 }
 window.procesarCobro=procesarCobro;
+
+// Cobros en ruta "recibidos" con el MISMO No. de recibo y empresa que `c`
+// (incluye a `c`). Un recibo/cheque que pagó varias facturas.
+function _cobrosMismoRecibo(c){
+  const rec=String(c.noRecibo||'').trim();
+  if(!rec)return [c];
+  const emp=c.empresa||'SEFE';
+  const out=cobrosRuta.filter(x=>x.estado==='recibido'&&String(x.noRecibo||'').trim()===rec&&(x.empresa||'SEFE')===emp);
+  return out.length?out:[c];
+}
+window._cobrosMismoRecibo=_cobrosMismoRecibo;
+// Procesar varios cobros en ruta del mismo recibo de una vez: un abono por
+// factura (cada uno ligado a su cobro) y UNA sola entrada de banco por el total,
+// igual que el pago global (así cuadra con el depósito del estado de cuenta y,
+// si después se anula un abono, al depósito se le descuenta sólo esa parte).
+function _procesarCobroGrupo(lista){
+  const filas=lista.map(c=>{const d=documentos.find(x=>x.id===c.docId);return {c,d};});
+  const falta=filas.find(x=>!x.d);
+  if(falta){toast('Documento no encontrado',(falta.c.docNum||'')+' · no se puede procesar el recibo',true);return;}
+  _compFoto=null;
+  const c0=lista[0], d0=filas[0].d, hoy=fechaHoyGT();
+  const docNum=d=>d.serie?d.serie+'-'+d.numeroDte:'PED-'+padn(d.numero);
+  const cheques=[...new Set(lista.map(c=>c.cheque).filter(Boolean))];
+  const boletas=[...new Set(lista.map(c=>c.noBoleta).filter(Boolean))];
+  const metodoCobro=lista.every(c=>c.modo==='efectivo')?'Efectivo':'Cheque';
+  const refDefault='Cobrado en ruta'+(boletas.length?' · Boleta '+boletas.join(', '):'')+(cheques.length?' · Cheque '+cheques.join(', '):'');
+  const total=lista.reduce((s,c)=>s+Number(c.monto||0),0);
+  const filasHTML=filas.map(({c,d},i)=>`<tr>
+      <td><div style="font-weight:600">${docNum(d)}</div><div style="font-size:11px;color:var(--muted-2)">${d.clienteComercial||d.clienteNombre||c.cliente||''}</div></td>
+      <td class="num" style="color:var(--muted)">${money(arInfo(d).saldo)}</td>
+      <td style="width:130px"><input class="pcg-monto" data-i="${i}" type="number" step="0.01" value="${Number(c.monto).toFixed(2)}" oninput="_pcgTotal()" style="text-align:right"></td>
+    </tr>`).join('');
+  openMod('Procesar recibo '+(c0.noRecibo||'')+' · '+lista.length+' facturas',
+    `<div class="note n-ok" style="margin-bottom:13px"><svg viewBox="0 0 24 24"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="10"/></svg><span>Cobro en ruta de <b>${c0.piloto||''}</b> · Recibo ${c0.noRecibo}${cheques.length?' · Cheque '+cheques.join(', '):''}. Este recibo paga <b>${lista.length} facturas</b>: se aplica un abono a cada una y entra <b>un solo depósito</b> al banco por el total.</span></div>
+     <table class="no-cards" style="width:100%;margin-bottom:12px"><thead><tr><th>Factura</th><th class="num">Saldo</th><th class="num">Abono</th></tr></thead><tbody>${filasHTML}</tbody>
+       <tfoot><tr><td style="font-weight:700">Total del depósito</td><td></td><td class="num" style="font-weight:700" id="pcg-total">${money(total)}</td></tr></tfoot></table>
+     <div class="row"><div><label>No. de recibo</label><input id="ab-recibo" value="${c0.noRecibo||''}"></div><div><label>Fecha</label><input id="ab-fecha" type="date" value="${c0.fecha?c0.fecha.slice(0,10):hoy}"></div></div>
+     <div class="row"><div><label>Método</label><select id="ab-met"><option ${metodoCobro==='Efectivo'?'selected':''}>Efectivo</option><option>Transferencia</option><option ${metodoCobro==='Cheque'?'selected':''}>Cheque</option><option>Depósito</option><option>Tarjeta</option></select></div><div><label>Referencia / No. boleta / cheque</label><input id="ab-ref" value="${refDefault}"></div></div>
+     <div class="row">${selectorCuentaBancoHTML('ab-cuenta','¿A qué cuenta entró el dinero?',null,d0.empresa||'SEFE')}</div>
+     ${compFotoHTML()}
+     <div class="note n-danger" id="ab-err" style="display:none;margin-bottom:0"><svg viewBox="0 0 24 24"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg><span></span></div>`,
+    ()=>{
+      const err=t=>{$('#ab-err').style.display='flex';$('#ab-err').querySelector('span').textContent=t;};
+      const montos=Array.from(document.querySelectorAll('#m-body .pcg-monto')).map(i=>Number(i.value));
+      if(montos.length!==filas.length||montos.some(m=>!(m>0)))return err('Cada abono debe ser mayor a cero');
+      const _cta=$('#ab-cuenta')?.value||null;
+      if(!_cta)return err('Elegí la cuenta de banco a la que entró el dinero');
+      if(!window._saldoFavorTabla){
+        const i=filas.findIndex((x,k)=>montos[k]>arInfo(x.d).saldo+0.001);
+        if(i>=0)return err('El abono de '+docNum(filas[i].d)+' supera su saldo de '+money(arInfo(filas[i].d).saldo));
+      }
+      const _fecha=$('#ab-fecha').value||hoy, _rec=$('#ab-recibo').value.trim(), _met=$('#ab-met').value, _ref=$('#ab-ref').value;
+      const ahora=new Date().toISOString();
+      let totalDep=0, excesoTot=0;
+      filas.forEach(({c,d},k)=>{
+        const monto=Math.round(montos[k]*100)/100; totalDep+=monto;
+        const saldo=arInfo(d).saldo;
+        const aplicado=Math.min(monto,Math.max(0,saldo));
+        const exceso=Math.round((monto-aplicado)*100)/100;
+        if(aplicado>0.001){
+          d.abonos=d.abonos||[];
+          const _ab={fecha:_fecha,monto:aplicado,metodo:_met,referencia:_ref,noRecibo:_rec,
+            comprobante:k===0?_compFoto:null,cuentaBancoId:_cta,
+            registradoPor:currentUser,registradoEl:ahora,anulado:false,origenCobroRuta:c.id,empresa:d.empresa||empresaParaNuevo()};
+          d.abonos.push(_ab);
+          d.estadoPago=arInfo(d).estado;
+          if(typeof guardarAbono==='function')guardarAbono(d.id,_ab);
+          if(typeof guardarDocumento==='function')guardarDocumento(d);
+        }
+        if(exceso>0.001){
+          excesoTot+=exceso;
+          const _cr={clienteId:d.clienteId,tipo:'ingreso',monto:exceso,fecha:_fecha,documentoId:d.id,
+            noRecibo:_rec,metodo:_met,referencia:_ref,cuentaBancoId:_cta,
+            concepto:'Sobrepago en ruta recibo '+(_rec||'—')+' · '+(d.clienteComercial||d.clienteNombre),
+            registradoPor:currentUser,registradoEl:ahora,anulado:false,empresa:d.empresa||empresaParaNuevo()};
+          creditosCliente=creditosCliente||[];creditosCliente.push(_cr);
+          if(typeof guardarCredito==='function')guardarCredito(_cr);
+        }
+        c.estado='procesado';c.procesadoPor=currentUser;c.procesadoFecha=ahora;
+        if(typeof guardarCobroRuta==='function')guardarCobroRuta(c);
+      });
+      totalDep=Math.round(totalDep*100)/100;
+      // UNA entrada de banco por el total (como el pago global: ligada al cliente).
+      if(typeof registrarMovimientoBanco==='function'){
+        registrarMovimientoBanco({cuentaId:_cta,tipo:'entrada',monto:totalDep,
+          concepto:'Cobro '+_rec+' · '+(d0.clienteComercial||d0.clienteNombre||c0.cliente||'')+' · en ruta, '+filas.length+' facturas'+(excesoTot>0.001?' (incluye saldo a favor '+money(excesoTot)+')':''),
+          categoria:'cobro',origen:'cobro',origenId:Number(d0.clienteId)||null,referencia:_ref,fecha:_fecha});
+      }
+      closeMod();_rerenderCobroRuta();
+      logAudit('Cobro en ruta procesado (varias facturas)','Recibo '+_rec+' · '+money(totalDep)+' · '+filas.map(x=>docNum(x.d)).join(', ')+(excesoTot>0.001?' · saldo a favor '+money(excesoTot):''));
+      toast('✓ Recibo procesado',filas.length+' facturas · depósito '+money(totalDep));
+    });
+  const _b=$('#m-save'); if(_b)_b.textContent='Procesar '+lista.length+' facturas';
+}
+window._procesarCobroGrupo=_procesarCobroGrupo;
+window._pcgTotal=function(){
+  const t=Array.from(document.querySelectorAll('#m-body .pcg-monto')).reduce((s,i)=>s+(Number(i.value)||0),0);
+  const el=document.getElementById('pcg-total'); if(el)el.textContent=money(t);
+};
 
 // =====================================================================
 //  COBRO EN RUTA DE OTRA FACTURA (o de varias con el MISMO recibo/cheque)
