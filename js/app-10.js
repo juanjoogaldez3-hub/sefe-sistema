@@ -2210,7 +2210,8 @@ function renderConciliacion(destino){
   }
   const box=document.getElementById(destino);if(!box)return;
   const pend=_cbRutaPend();
-  if(!pend.length){box.innerHTML='<div class="panel-head"><h3>🏦 Cobros en ruta</h3></div><div class="empty">No hay cobros en ruta pendientes de procesar.</div>';return;}
+  const _btnCobroManual=(canRegistrarAbono()||canAsignarPiloto()||currentRole==='admin')?`<button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="openCobroRutaManual()" title="Un piloto cobró una factura que no iba en su entrega (por ejemplo una anterior)">➕ Registrar cobro en ruta</button>`:'';
+  if(!pend.length){box.innerHTML=`<div class="panel-head"><h3>🏦 Cobros en ruta</h3>${_btnCobroManual}</div><div class="empty">No hay cobros en ruta pendientes de procesar.</div>`;return;}
   const EST={cobrado:['Por depositar (piloto)','b-muted'],depositado:['Depositado por piloto','b-info'],recibido:['Recibido por logística','b-warn']};
   const puedeProcesar=canRegistrarAbono(); // contabilidad
   // Primero los listos para procesar.
@@ -2222,6 +2223,8 @@ function renderConciliacion(destino){
     else if(c.estado==='recibido'&&puedeProcesar)btn=`<button class="btn btn-primary btn-sm" onclick="procesarCobro(${c.id})">Procesar abono</button>`;
     else if(c.estado==='depositado')btn='<span style="font-size:11px;color:var(--muted-2)">Espera que logística lo reciba en Cuadre</span>';
     else if(c.estado==='recibido')btn='<span style="font-size:11px;color:var(--muted-2)">Espera contabilidad</span>';
+    // Otra factura pagada con el MISMO recibo/cheque (ej. una anterior del cliente).
+    if(canRegistrarAbono()||canAsignarPiloto()||currentRole==='admin')btn+=` <button class="btn btn-ghost btn-sm" style="margin-top:4px" onclick="cobroOtraFacturaDe(${c.id})" title="El cliente pagó otra factura con este mismo recibo/cheque">➕ Otra factura</button>`;
     return `<tr>
       <td style="font-weight:600;font-size:12.5px">${c.docNum}<div style="font-size:10.5px;color:var(--muted)">${c.cliente}</div></td>
       <td style="font-size:12px">${c.modo==='efectivo'?'💵 Efectivo':'🏦 Cheque '+(c.cheque||'')}<div style="font-size:10.5px;color:var(--muted)">Recibo ${c.noRecibo}${c.noBoleta?' · Boleta '+c.noBoleta:''}</div></td>
@@ -2232,7 +2235,7 @@ function renderConciliacion(destino){
     </tr>`;
   };
   const totalPend=pend.reduce((s,c)=>s+c.monto,0);
-  box.innerHTML=`<div class="panel-head"><h3>🏦 Cobros en ruta por procesar</h3><span style="font-size:12px;color:var(--muted)">${pend.length} cobro${pend.length!==1?'s':''} · ${money(totalPend)}</span></div>
+  box.innerHTML=`<div class="panel-head"><h3>🏦 Cobros en ruta por procesar</h3><span style="font-size:12px;color:var(--muted)">${pend.length} cobro${pend.length!==1?'s':''} · ${money(totalPend)}</span>${_btnCobroManual}</div>
     <div style="padding:11px 18px 0;font-size:11.5px;color:var(--muted)">Flujo: <b>Cobrado</b> (el piloto entrega recibo) → <b>Depositado</b> (agrega la boleta en su cierre) → <b>Recibido</b> (logística lo recibe en <b>Cuadre</b>) → <b>Procesado</b> (contabilidad aplica el abono aquí)</div>
     <table><thead><tr><th>Documento</th><th>Pago</th><th>Piloto</th><th>Monto</th><th>Estado</th><th>Acción</th></tr></thead><tbody>${pend.map(row).join('')}</tbody></table>`;
 }
@@ -2322,6 +2325,116 @@ function procesarCobro(id){
     });
 }
 window.procesarCobro=procesarCobro;
+
+// =====================================================================
+//  COBRO EN RUTA DE OTRA FACTURA (o de varias con el MISMO recibo/cheque)
+// =====================================================================
+// Caso: el piloto llega a un cliente y le pagan la factura que lleva Y una
+// anterior, con un solo cheque y un solo recibo. Antes solo se podía
+// reportar la de la entrega. Acá se registran cobros en ruta de cualquier
+// factura pendiente del cliente; si van en el mismo recibo/cheque, cada
+// factura queda con su cobro (mismo No. de recibo y cheque) y contabilidad
+// los procesa igual que siempre.
+//   opts: {clienteId, recibo, modo, cheque, banco, piloto, estado, noBoleta,
+//          recibidoPor, recibidoFecha, excluir:[docId], titulo}
+function _cobroEnRutaDe(docId){ return (cobrosRuta||[]).filter(c=>c.docId===docId&&c.estado!=='procesado').reduce((s,c)=>s+(Number(c.monto)||0),0); }
+function _facturasPendCliente(cid){
+  return (documentos||[]).filter(d=>d.clienteId===cid&&d.tipoDoc==='cambiaria'&&d.estado!=='anulada'&&!d.anulado)
+    .map(d=>{const s=Math.round((arInfo(d).saldo-_cobroEnRutaDe(d.id))*100)/100;return {d,saldo:s};})
+    .filter(x=>x.saldo>0.009)
+    .sort((a,b)=>String(a.d.creada||'').localeCompare(String(b.d.creada||'')));
+}
+let _crmOpts=null;
+function openCobroRutaManual(opts){
+  _crmOpts=opts||{};
+  const o=_crmOpts, esPil=!(canAsignarPiloto()||canRegistrarAbono()||currentRole==='admin');
+  const reps=(typeof repartidores==='function'?repartidores():[]).map(u=>u.nombre);
+  if(o.piloto&&!reps.includes(o.piloto))reps.unshift(o.piloto);
+  const cli=o.clienteId!=null?clientes.find(c=>c.id===o.clienteId):null;
+  openMod(o.titulo||'💵 Cobro en ruta de otra factura',`
+    <div class="note" style="margin:0 0 12px"><span>Para cuando el cliente paga <b>otra factura</b> (por ejemplo una anterior) además de la entrega, o varias con <b>un solo cheque y un solo recibo</b>. Cada factura queda con su cobro y contabilidad lo procesa como siempre.</span></div>
+    ${esPil?'':`<div class="row"><div><label>Piloto que cobró</label><select id="crm-pil">${reps.map(n=>`<option${n===(o.piloto||'')?' selected':''}>${escHtml(n)}</option>`).join('')}</select></div></div>`}
+    <div class="row"><div style="position:relative"><label>Cliente</label><input id="crm-cli" autocomplete="off" placeholder="Buscar cliente con facturas pendientes…" value="${cli?escHtml(cli.nombre):''}"></div></div>
+    <div id="crm-facts" style="margin-bottom:12px"></div>
+    <div class="row"><div><label>Forma de pago</label><select id="crm-modo" onchange="_crmModo()"><option value="efectivo"${o.modo==='cheque'?'':' selected'}>Efectivo</option><option value="cheque"${o.modo==='cheque'?' selected':''}>Cheque</option></select></div>
+      <div><label>No. de recibo</label><input id="crm-recibo" value="${escHtml(o.recibo||'')}" placeholder="El mismo del otro cobro, si fue en un solo recibo"></div></div>
+    <div class="row" id="crm-cheque-row" style="${o.modo==='cheque'?'':'display:none'}"><div><label>No. de cheque</label><input id="crm-cheque" value="${escHtml(o.cheque||'')}"></div><div><label>Banco</label><input id="crm-banco" value="${escHtml(o.banco||'')}"></div></div>
+    <div class="note n-danger" id="crm-err" style="display:none;margin:8px 0 0"><span></span></div>`,
+  ()=>_crmGuardar());
+  if(cli)_crmPintarFacturas(cli.id);
+  else $('#crm-facts').innerHTML='<div style="font-size:12.5px;color:var(--muted)">Elegí el cliente para ver sus facturas pendientes.</div>';
+  const _norm=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+  if(typeof crearAutocomplete==='function')crearAutocomplete('crm-cli',
+    q=>{const ql=_norm(q);if(!ql)return [];
+      return (typeof deEmpresa==='function'?deEmpresa(clientes):clientes).filter(c=>_norm(c.nombre).includes(ql)||_norm(c.razonSocial).includes(ql)||_norm(c.nit).includes(ql))
+        .map(c=>{const p=_facturasPendCliente(c.id);return p.length?{texto:c.nombre,sub:p.length+' factura'+(p.length!==1?'s':'')+' pendiente'+(p.length!==1?'s':'')+' · '+money(p.reduce((s,x)=>s+x.saldo,0)),valor:c.id}:null;})
+        .filter(Boolean).slice(0,30);},
+    it=>{ $('#crm-cli').value=it.texto; _crmOpts.clienteId=it.valor; _crmPintarFacturas(it.valor); });
+}
+window.openCobroRutaManual=openCobroRutaManual;
+function _crmModo(){ const r=$('#crm-cheque-row'); if(r)r.style.display=$('#crm-modo').value==='cheque'?'':'none'; }
+window._crmModo=_crmModo;
+function _crmPintarFacturas(cid){
+  const box=$('#crm-facts'); if(!box)return;
+  const excl=new Set((_crmOpts.excluir||[]).map(Number));
+  const ps=_facturasPendCliente(cid).filter(x=>!excl.has(x.d.id));
+  if(!ps.length){box.innerHTML='<div class="empty" style="padding:10px">Este cliente no tiene otras facturas pendientes.</div>';return;}
+  box.innerHTML=`<label>Facturas que pagó</label>`+ps.map(x=>{const d=x.d,ref=(d.serie&&d.numeroDte)?d.serie+'-'+d.numeroDte:refPed(d);
+    return `<label style="display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin:6px 0 0;cursor:pointer;font-weight:400">
+      <input type="checkbox" class="crm-chk" data-id="${d.id}" style="width:18px;height:18px;margin:0;flex:none" onchange="_crmTotal()">
+      <span style="flex:1;min-width:0"><b style="font-size:13px">${escHtml(ref)}</b><span style="display:block;font-size:11.5px;color:var(--muted)">${fdate(d.fechaCertificacion||d.creada)} · total ${money(d.totales.total)} · <b style="color:var(--danger)">pendiente ${money(x.saldo)}</b></span></span>
+      <input type="number" step="0.01" min="0" class="crm-monto" data-id="${d.id}" data-max="${x.saldo}" value="${x.saldo.toFixed(2)}" style="width:105px;flex:none" oninput="_crmTotal()" onclick="event.stopPropagation()"></label>`;}).join('')+
+    `<div id="crm-total" style="text-align:right;font-size:13px;margin-top:8px"></div>`;
+  _crmTotal();
+}
+function _crmTotal(){
+  let t=0,n=0; document.querySelectorAll('.crm-chk').forEach(ch=>{ if(ch.checked){ const m=document.querySelector('.crm-monto[data-id="'+ch.dataset.id+'"]'); t+=Number(m&&m.value)||0; n++; } });
+  const el=$('#crm-total'); if(el)el.innerHTML=n?`Se registran <b>${n}</b> cobro${n!==1?'s':''} por <b>${money(t)}</b>`:'<span style="color:var(--muted)">Marcá las facturas que pagó</span>';
+}
+window._crmTotal=_crmTotal;
+async function _crmGuardar(){
+  const o=_crmOpts||{}, err=$('#crm-err'), fallo=t=>{err.style.display='flex';err.querySelector('span').textContent=t;};
+  const sel=[...document.querySelectorAll('.crm-chk')].filter(c=>c.checked);
+  if(!sel.length)return fallo('Marcá al menos una factura.');
+  const modo=$('#crm-modo').value, recibo=($('#crm-recibo').value||'').trim();
+  if(!recibo)return fallo('Ingresá el No. de recibo.');
+  const cheque=modo==='cheque'?($('#crm-cheque').value||'').trim():'', banco=modo==='cheque'?($('#crm-banco').value||'').trim():'';
+  if(modo==='cheque'&&!cheque)return fallo('Ingresá el número de cheque.');
+  const piloto=$('#crm-pil')?$('#crm-pil').value:(o.piloto||currentUser);
+  const lineas=[];
+  for(const ch of sel){
+    const id=Number(ch.dataset.id), inp=document.querySelector('.crm-monto[data-id="'+id+'"]');
+    const m=Math.round((Number(inp&&inp.value)||0)*100)/100, max=Number(inp&&inp.dataset.max)||0;
+    const d=documentos.find(x=>x.id===id); if(!d)continue;
+    if(!(m>0))return fallo('Poné el monto de '+((d.serie&&d.numeroDte)?d.serie+'-'+d.numeroDte:refPed(d))+'.');
+    if(m>max+0.009)return fallo('El monto de '+((d.serie&&d.numeroDte)?d.serie+'-'+d.numeroDte:refPed(d))+' es mayor que lo pendiente ('+money(max)+').');
+    lineas.push({d,m});
+  }
+  const fecha=new Date().toISOString(), est=o.estado||'cobrado';
+  lineas.forEach(({d,m})=>{
+    const c={id:cobroRutaN++,docId:d.id,docNum:(d.serie&&d.numeroDte)?d.serie+'-'+d.numeroDte:refPed(d),cliente:d.clienteComercial||d.clienteNombre,
+      monto:m,modo,noBoleta:o.noBoleta||'',noRecibo:recibo,cheque,banco,piloto,fecha,estado:est,
+      recibidoPor:est==='recibido'?(o.recibidoPor||currentUser):null,recibidoFecha:est==='recibido'?(o.recibidoFecha||fecha):null,
+      empresa:d.empresa||empresaParaNuevo(),_nuevo:true};
+    cobrosRuta.push(c);
+    if(typeof guardarCobroRuta==='function')guardarCobroRuta(c);
+    logAudit('Cobro en ruta agregado (otra factura)',c.docNum+' · '+c.cliente+' · '+money(m)+' · recibo '+recibo+(cheque?' · cheque '+cheque:'')+' · piloto '+piloto+(currentUser!==piloto?' · registró '+currentUser:''));
+  });
+  closeMod();
+  toast('✓ Cobro registrado',lineas.length+' factura'+(lineas.length!==1?'s':'')+' · recibo '+recibo+' · '+money(lineas.reduce((s,x)=>s+x.m,0)));
+  const v=(document.querySelector('.view.active')||{}).id||'';
+  if(v==='v-misentregas'&&typeof renderMisEntregas==='function')renderMisEntregas();
+  else if(typeof _rerenderCobroRuta==='function')_rerenderCobroRuta();
+}
+// Desde un cobro existente: otra factura en el MISMO recibo/cheque.
+function cobroOtraFacturaDe(cobroId){
+  const c=(cobrosRuta||[]).find(x=>x.id===cobroId); if(!c)return;
+  const d=documentos.find(x=>x.id===c.docId);
+  openCobroRutaManual({clienteId:d?d.clienteId:null,recibo:c.noRecibo,modo:c.modo,cheque:c.cheque,banco:c.banco,piloto:c.piloto,
+    estado:c.estado==='procesado'?'recibido':c.estado,noBoleta:c.noBoleta,recibidoPor:c.recibidoPor,recibidoFecha:c.recibidoFecha,
+    excluir:[c.docId],titulo:'➕ Otra factura en el recibo '+(c.noRecibo||'')});
+}
+window.cobroOtraFacturaDe=cobroOtraFacturaDe;
 
 function asignarDespacho(id){
   if(!canAsignarPiloto()){toast('Sin permiso','Solo Logística puede asignar entregas',true);return;}
@@ -2459,7 +2572,7 @@ function renderMisEntregas(){
       <div class="ent-acts"><button class="btn btn-primary btn-sm" onclick="paradaHecha(${p.id})">✓ Completar</button><button class="btn btn-ghost btn-sm" style="color:var(--danger)" onclick="paradaNoHecha(${p.id})">✕ No se pudo hacer</button></div>
     </div>`;
   };
-  $('#pil-lista').innerHTML=cuadreDeudaAvisoHTML(pid,esPil)+`<div class="panel"><div class="panel-head"><h3>Mi ruta de hoy</h3><div style="display:flex;align-items:center;gap:10px;margin-left:auto"><span style="font-size:12px;color:var(--muted)">${combinada.length} parada${combinada.length!==1?'s':''} · ordenadas por ruta</span>${nNav?`<button class="btn btn-primary btn-sm" onclick="abrirRutaMisEntregas()" title="Abrir toda la ruta en Google Maps para navegar">🗺️ Navegar mi ruta</button>`:''}</div></div><div class="panel-body" style="display:flex;flex-direction:column;gap:11px">`+
+  $('#pil-lista').innerHTML=cuadreDeudaAvisoHTML(pid,esPil)+`<div class="panel"><div class="panel-head"><h3>Mi ruta de hoy</h3><div style="display:flex;align-items:center;gap:10px;margin-left:auto"><span style="font-size:12px;color:var(--muted)">${combinada.length} parada${combinada.length!==1?'s':''} · ordenadas por ruta</span>${nNav?`<button class="btn btn-primary btn-sm" onclick="abrirRutaMisEntregas()" title="Abrir toda la ruta en Google Maps para navegar">🗺️ Navegar mi ruta</button>`:''}<button class="btn btn-ghost btn-sm" onclick="openCobroRutaManual({piloto:currentUser})" title="Un cliente te pagó una factura que no venía en tu ruta (por ejemplo una anterior)">💵 Cobré otra factura</button></div></div><div class="panel-body" style="display:flex;flex-direction:column;gap:11px">`+
     combinada.map(it=>{
       if(it.tipo==='p')return paradaCard(it.p);
       const d=it.d;
@@ -2476,7 +2589,12 @@ function renderMisEntregas(){
       else if(est==='ruta'){const _ng=_nRuta[d.clienteId]||0;btn=_ng>=2
         ? `<button class="btn btn-primary btn-sm" onclick="marcarEntregadoGrupo(${d.clienteId})">✓ Entregar las ${_ng} juntas</button> <button class="btn btn-ghost btn-sm" onclick="marcarEntregado(${d.id})">Solo esta</button> <button class="btn btn-ghost btn-sm" style="color:var(--danger)" onclick="noEntregado(${d.id})">✕ No se pudo entregar</button>`
         : `<button class="btn btn-primary btn-sm" onclick="marcarEntregado(${d.id})">✓ Marcar entregado</button> <button class="btn btn-ghost btn-sm" style="color:var(--danger)" onclick="noEntregado(${d.id})">✕ No se pudo entregar</button>`;}
-      else if(est==='entregado')btn=`<span class="badge b-ok">✓ Entregado a ${d.entregaInfo?.recibe||'—'}</span>`;
+      else if(est==='entregado'){
+        btn=`<span class="badge b-ok">✓ Entregado a ${d.entregaInfo?.recibe||'—'}</span>`;
+        // ¿Le pagaron también otra factura con el mismo recibo/cheque?
+        const _cb=(cobrosRuta||[]).find(c=>c.docId===d.id&&c.estado!=='procesado');
+        if(_cb)btn+=`<button class="btn btn-ghost btn-sm" onclick="cobroOtraFacturaDe(${_cb.id})" title="El cliente pagó otra factura con este mismo recibo/cheque">➕ Otra factura en este recibo</button>`;
+      }
       // Tarjeta pensada para el celular: el nombre del cliente arriba a todo
       // el ancho; estado y documento abajo; botones (incluido Ver doc) al pie.
       return `<div class="ent-card${est==='entregado'?' ent-hecha':''}${est!=='entregado'&&_diasAtrasada(d)?' ent-atrasada':''}">
