@@ -516,6 +516,7 @@ function editarSedeNP(){
 window.editarSedeNP=editarSedeNP;
 async function verDoc(id){
   const f=documentos.find(d=>d.id===id);
+  window._docAbiertoId=f?f.id:null; // para el botón WhatsApp de la barra
   // Botón "Sede" sólo para notas de préstamo; se oculta para el resto.
   const _sedeBtn=document.getElementById('doc-sede-btn');
   if(_sedeBtn)_sedeBtn.style.display=(f&&f.tipoDoc==='prestamo')?'':'none';
@@ -791,6 +792,121 @@ async function descargarFacturaPDF(id,sinFirma){
   }catch(e){toast('Error al descargar',e.message,true);}
 }
 window.descargarFacturaPDF=descargarFacturaPDF;
+
+// ══════════ COMPARTIR POR WHATSAPP ══════════
+// Botón de la barra del documento. En el celular abre el menú de compartir
+// del teléfono con el PDF adjunto (se elige WhatsApp y el contacto). En la
+// compu descarga el PDF y abre el chat del cliente con el mensaje listo
+// (WhatsApp Web no deja adjuntar archivos por enlace: se arrastra el PDF).
+// Facturas FEL: el PDF oficial (firmado si ya se entregó). Pedidos y notas:
+// se arma un PDF de la vista que está en pantalla.
+function _waNumero(t){
+  let n=String(t||'').replace(/\D/g,'');
+  if(n.length===8)n='502'+n;           // número de Guatemala sin código de país
+  return n.length>=10?n:'';
+}
+function _waTelefonosCliente(f){
+  const c=(typeof clientes!=='undefined'?clientes:[]).find(x=>x.id===f.clienteId);
+  if(!c)return [];
+  const out=[];
+  const add=(t,lbl)=>{const n=_waNumero(t);if(n&&!out.some(x=>x.n===n))out.push({n,lbl,raw:t});};
+  // Facturas con saldo → primero el de pagos; lo demás → primero compras.
+  const pag=c.contactoPagos||{}, com=c.contactoCompras||{};
+  const conSaldo=f.tipoDoc==='cambiaria'&&typeof arInfo==='function'&&arInfo(f).saldo>0.001;
+  const lista=conSaldo?[[pag,'Pagos'],[com,'Compras']]:[[com,'Compras'],[pag,'Pagos']];
+  lista.forEach(([k,l])=>add(k.telefono,l+(k.nombre?' · '+k.nombre:'')));
+  return out;
+}
+function _waMensaje(f){
+  const m=(typeof marcaActiva==='function'?marcaActiva():null);
+  const emp=(m&&(m.nombreCorto||m.nombre))||'';
+  const num=f.serie?(f.serie+'-'+f.numeroDte):(typeof refPed==='function'?refPed(f):'PED-'+padn(f.numero));
+  const tipo=(typeof TIPO_TIT!=='undefined'&&TIPO_TIT[f.tipoDoc])?TIPO_TIT[f.tipoDoc].toLowerCase():'documento';
+  let t='Buen día. Le compartimos su '+tipo+' '+num+' por '+money(f.totales&&f.totales.total||0)+'.';
+  if(f.tipoDoc==='cambiaria'&&typeof arInfo==='function'){
+    const ai=arInfo(f);
+    if(ai.saldo>0.001&&f.vencimiento)t+=' Vence el '+fdate(f.vencimiento)+'.';
+    if(ai.saldo>0.001&&ai.saldo<Number(f.totales&&f.totales.total||0)-0.001)t+=' Saldo pendiente: '+money(ai.saldo)+'.';
+  }
+  return t+(emp?'\n'+emp:'')+'\n¡Gracias por su compra!';
+}
+async function _cargarHtml2pdf(){
+  if(window.html2pdf)return window.html2pdf;
+  await new Promise((ok,mal)=>{const s=document.createElement('script');
+    s.src='https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+    s.onload=ok;s.onerror=()=>mal(new Error('No se pudo cargar el generador de PDF'));document.head.appendChild(s);});
+  return window.html2pdf;
+}
+// Devuelve un File con el PDF del documento (o null si no se pudo).
+async function _pdfParaCompartir(f){
+  const limpio=t=>String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-zA-Z0-9-]/g,'_');
+  if(f.autorizacion||f.pdfBase64){
+    if(!(f.estado==='anulada'&&f.pdfAnulacionBase64)&&typeof asegurarPdfDoc==='function')await asegurarPdfDoc(f);
+    const firmado=f.estado!=='anulada'?await pdfFirmadoDe(f):null;
+    const b64=firmado||((f.estado==='anulada'&&f.pdfAnulacionBase64)?f.pdfAnulacionBase64:f.pdfBase64);
+    if(b64){
+      const bin=atob(b64),arr=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);
+      return new File([arr],nombreArchivoFactura(f),{type:'application/pdf'});
+    }
+  }
+  // Pedido / nota de envío / préstamo: PDF de la hoja que se ve en pantalla.
+  const hoja=document.getElementById('doc-sheet');
+  if(!hoja||!hoja.innerHTML.trim())return null;
+  const h2p=await _cargarHtml2pdf();
+  if(typeof esperarImagenes==='function')await esperarImagenes(hoja);
+  const nombre=(typeof TIPO_TIT!=='undefined'&&TIPO_TIT[f.tipoDoc]?limpio(TIPO_TIT[f.tipoDoc]):'Documento')+'-'+limpio(typeof refPed==='function'?refPed(f):'PED-'+padn(f.numero))+'-'+limpio(f.clienteComercial||f.clienteNombre||'').slice(0,30)+'.pdf';
+  const blob=await h2p().set({margin:8,filename:nombre,image:{type:'jpeg',quality:0.92},
+    html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff'},jsPDF:{unit:'mm',format:'letter',orientation:'portrait'},
+    pagebreak:{mode:['css','legacy']}}).from(hoja).outputPdf('blob');
+  return new File([blob],nombre,{type:'application/pdf'});
+}
+function compartirWhatsApp(id){
+  const f=documentos.find(d=>d.id===(id!=null?id:window._docAbiertoId));
+  if(!f){toast('Abrí un documento primero',null,true);return;}
+  const tels=_waTelefonosCliente(f);
+  const movil=!!(navigator.canShare&&navigator.share&&/Android|iPhone|iPad|Mobi/i.test(navigator.userAgent||''));
+  const opts=tels.map((t,i)=>`<option value="${t.n}"${i===0?' selected':''}>${escHtml(t.raw)} · ${escHtml(t.lbl)}</option>`).join('');
+  openMod('Compartir por WhatsApp',
+    `<div class="row"><div><label>Número del cliente</label>${tels.length
+        ?`<select id="wa-tel" onchange="document.getElementById('wa-tel-otro').value=''">${opts}<option value="">Otro número…</option></select>`:''}
+        <input id="wa-tel-otro" type="tel" placeholder="${tels.length?'O escribí otro número':'Ej. 5555 1234'}" style="margin-top:${tels.length?'6px':'0'}"></div></div>
+     <div class="row"><div><label>Mensaje</label><textarea id="wa-msg" rows="4" style="resize:vertical">${escHtml(_waMensaje(f))}</textarea></div></div>
+     <div class="note" style="margin-bottom:0"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg><span>${movil
+        ?'Se abre el menú de compartir del teléfono con el <b>PDF adjunto</b>: elegí WhatsApp y el contacto.'
+        :'Se descarga el PDF y se abre el chat de WhatsApp con el mensaje listo. <b>Arrastrá el PDF</b> al chat para adjuntarlo.'}</span></div>
+     ${movil?`<div style="margin-top:10px"><button class="btn btn-ghost btn-sm" onclick="_waSoloChat(${f.id})">💬 Solo mandar el mensaje al número (sin PDF)</button></div>`:''}
+     <div class="note n-danger" id="wa-err" style="display:none;margin:10px 0 0"><span></span></div>`,
+    async()=>{
+      const err=t=>{const e=$('#wa-err');e.style.display='flex';e.querySelector('span').textContent=t;};
+      const msg=$('#wa-msg').value.trim();
+      let file=null;
+      try{file=await _pdfParaCompartir(f);}catch(e){console.error('pdf whatsapp',e);}
+      if(movil&&file&&navigator.canShare({files:[file]})){
+        try{await navigator.share({files:[file],text:msg,title:file.name});closeMod();logAudit('Documento compartido por WhatsApp',_waRef(f));}
+        catch(e){if(e&&e.name!=='AbortError')err('No se pudo compartir: '+(e.message||e));}
+        return;
+      }
+      const n=_waNumElegido();
+      if(file){const u=URL.createObjectURL(file);const a=document.createElement('a');a.href=u;a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);}
+      window.open('https://wa.me/'+(n||'')+'?text='+encodeURIComponent(msg),'_blank');
+      closeMod();logAudit('Documento compartido por WhatsApp',_waRef(f)+(n?' · '+n:''));
+      toast(file?'✓ PDF descargado':'Sin PDF',file?'Arrastralo al chat de WhatsApp para adjuntarlo':'Se abrió el chat solo con el mensaje',!file);
+    });
+  const b=$('#m-save');if(b){b.textContent=movil?'📎 Compartir PDF':'Descargar PDF y abrir WhatsApp';b.style.background='#25D366';b.style.color='#fff';}
+}
+function _waRef(f){return f.serie?(f.serie+'-'+f.numeroDte):('PED-'+padn(f.numero));}
+function _waNumElegido(){
+  const otro=_waNumero($('#wa-tel-otro')&&$('#wa-tel-otro').value);
+  return otro||($('#wa-tel')&&$('#wa-tel').value)||'';
+}
+window._waSoloChat=function(id){
+  const f=documentos.find(d=>d.id===id);if(!f)return;
+  const n=_waNumElegido();
+  if(!n){const e=$('#wa-err');e.style.display='flex';e.querySelector('span').textContent='Elegí o escribí el número';return;}
+  window.open('https://wa.me/'+n+'?text='+encodeURIComponent($('#wa-msg').value.trim()),'_blank');
+  closeMod();logAudit('Documento compartido por WhatsApp',_waRef(f)+' · '+n+' · sin PDF');
+};
+window.compartirWhatsApp=compartirWhatsApp;
 
 // ══════════ DESCARGAR TODAS LAS PENDIENTES EN UN SOLO PDF ══════════
 // Junta en UN PDF las facturas cambiarias con saldo (para mandarle al
