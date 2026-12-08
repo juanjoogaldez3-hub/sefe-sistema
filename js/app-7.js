@@ -494,15 +494,37 @@ function talonariosConLibres(){
   return (talonarios||[]).filter(t=>t.estado!=='anulado').map(t=>({t,proximo:proximoReciboLibre(t,us)})).filter(x=>x.proximo!=null);
 }
 // Calcula el cuadre de un talonario: usados, faltantes y anulados.
+// Recibos YA PROCESADOS: los que están en un abono (aplicado a una factura).
+function recibosProcesados(){
+  const s=new Set();
+  documentos.forEach(d=>(d.abonos||[]).forEach(a=>{ if(a.anulado)return; const n=parseInt(String(a.noRecibo||'').replace(/\D/g,''),10); if(!isNaN(n))s.add(n); }));
+  return s;
+}
+// Recibos de COBROS EN RUTA que todavía no se procesaron (el piloto cobró,
+// pero contabilidad no lo ha aplicado a la factura): número → cobro.
+function recibosEnRuta(procesados){
+  const pr=procesados||recibosProcesados(), m=new Map();
+  (typeof cobrosRuta!=='undefined'?cobrosRuta:[]).forEach(c=>{
+    const n=parseInt(String(c.noRecibo||'').replace(/\D/g,''),10);
+    if(!isNaN(n)&&!pr.has(n))m.set(n,c);
+  });
+  return m;
+}
+// Cuadre de un talonario. "usados" = PROCESADOS (en un abono). Los cobros en
+// ruta sin procesar van aparte (enRuta): antes se contaban como procesados y
+// parecía que la factura ya estaba pagada. (usadosSet se ignora: se deja el
+// parámetro por compatibilidad.)
 function cuadreTalonario(t, usadosSet){
   const anuladosSet=new Set(recibosAnulados.map(r=>r.numero));
-  const usados=[],faltantes=[],anulados=[];
+  const proc=recibosProcesados(), ruta=recibosEnRuta(proc);
+  const usados=[],enRuta=[],faltantes=[],anulados=[];
   for(let n=t.numeroInicial;n<=t.numeroFinal;n++){
-    if(usadosSet.has(n))usados.push(n);
+    if(proc.has(n))usados.push(n);
+    else if(ruta.has(n))enRuta.push(n);
     else if(anuladosSet.has(n))anulados.push(n);
     else faltantes.push(n);
   }
-  return {usados,faltantes,anulados,totalUsados:usados.length,totalFaltantes:faltantes.length,totalAnulados:anulados.length};
+  return {usados,enRuta,faltantes,anulados,totalUsados:usados.length,totalEnRuta:enRuta.length,totalFaltantes:faltantes.length,totalAnulados:anulados.length};
 }
 
 function renderTalonarios(){
@@ -512,21 +534,22 @@ function renderTalonarios(){
   const usadosSet=recibosUsados();
   const tbody=$('#t-talonarios');
   if(!talonarios.length){
-    if(tbody)tbody.innerHTML='<tr><td colspan="7" class="empty">No hay talonarios registrados. Creá uno con el botón de arriba.</td></tr>';
+    if(tbody)tbody.innerHTML='<tr><td colspan="8" class="empty">No hay talonarios registrados. Creá uno con el botón de arriba.</td></tr>';
     $('#tal-resumen').innerHTML='';
     return;
   }
 
   // Resumen general
-  let totalEsperado=0,totalUsados=0,totalFaltantes=0,totalAnulados=0;
+  let totalEsperado=0,totalUsados=0,totalFaltantes=0,totalAnulados=0,totalEnRuta=0;
   talonarios.forEach(t=>{
     const c=cuadreTalonario(t,usadosSet);
     totalEsperado+=(t.numeroFinal-t.numeroInicial+1);
-    totalUsados+=c.totalUsados;totalFaltantes+=c.totalFaltantes;totalAnulados+=c.totalAnulados;
+    totalUsados+=c.totalUsados;totalFaltantes+=c.totalFaltantes;totalAnulados+=c.totalAnulados;totalEnRuta+=c.totalEnRuta;
   });
   $('#tal-resumen').innerHTML=`<div style="display:flex;gap:12px;flex-wrap:wrap">
     <div style="flex:1;min-width:100px;background:var(--surface-2);border-radius:8px;padding:10px 14px"><div style="font-size:11px;color:var(--muted)">Talonarios</div><div style="font-weight:700;font-size:18px">${talonarios.length}</div></div>
-    <div style="flex:1;min-width:100px;background:#E8F5E9;border-radius:8px;padding:10px 14px"><div style="font-size:11px;color:#1a7f37">Recibos usados</div><div style="font-weight:700;font-size:18px;color:#1a7f37">${totalUsados}</div></div>
+    <div style="flex:1;min-width:100px;background:#E8F5E9;border-radius:8px;padding:10px 14px"><div style="font-size:11px;color:#1a7f37">Procesados</div><div style="font-weight:700;font-size:18px;color:#1a7f37">${totalUsados}</div></div>
+    <div style="flex:1;min-width:100px;background:var(--warn-bg);border-radius:8px;padding:10px 14px" title="El piloto cobró, pero todavía no se aplicó a la factura"><div style="font-size:11px;color:var(--warn)">En ruta · por procesar</div><div style="font-weight:700;font-size:18px;color:var(--warn)">${totalEnRuta}</div></div>
     <div style="flex:1;min-width:100px;background:#FDECEA;border-radius:8px;padding:10px 14px"><div style="font-size:11px;color:#c0392b">Sin procesar</div><div style="font-weight:700;font-size:18px;color:#c0392b">${totalFaltantes}</div></div>
     <div style="flex:1;min-width:100px;background:#ECEFF1;border-radius:8px;padding:10px 14px"><div style="font-size:11px;color:#78909C">Anulados</div><div style="font-weight:700;font-size:18px;color:#78909C">${totalAnulados}</div></div>
     <div style="flex:1;min-width:100px;background:var(--surface-2);border-radius:8px;padding:10px 14px"><div style="font-size:11px;color:var(--muted)">Total recibos</div><div style="font-weight:700;font-size:18px">${totalEsperado}</div></div>
@@ -545,6 +568,7 @@ function renderTalonarios(){
       <td style="font-family:monospace">${t.numeroInicial} – ${t.numeroFinal}</td>
       <td>${t.asignadoA||'<span style="color:var(--muted)">—</span>'}</td>
       <td class="num" style="color:var(--ok,#1a7f37);font-weight:600">${c.totalUsados}</td>
+      <td class="num">${c.totalEnRuta?`<span style="color:var(--warn);font-weight:700" title="Cobrados en ruta, sin procesar">${c.totalEnRuta}</span>`:'<span style="color:var(--muted)">0</span>'}</td>
       <td class="num">${faltanBadge}</td>
       <td>${estadoBadge}</td>
       <td style="text-align:right;white-space:nowrap">
@@ -568,7 +592,8 @@ function buscarReciboTal(){
   if(!raw){ box.innerHTML=''; return; }
   const n=parseInt(raw,10);
   const t=(talonarios||[]).find(x=>n>=x.numeroInicial&&n<=x.numeroFinal);
-  const usado=recibosUsados().has(n);
+  const usado=recibosProcesados().has(n);
+  const enRuta=!usado&&recibosEnRuta().has(n);
   const ra=(typeof recibosAnulados!=='undefined'?recibosAnulados:[]).find(r=>r.numero===n);
   const talTxt=t
     ? `${(t.descripcion||('Talón '+t.numeroInicial))} <span style="color:var(--muted);font-family:monospace">(${t.numeroInicial}–${t.numeroFinal})</span>${t.asignadoA?' · '+t.asignadoA:''}`
@@ -577,6 +602,9 @@ function buscarReciboTal(){
   if(usado){
     estadoHTML='<span class="badge b-ok">Procesado</span>';
     accion=`<button class="btn btn-primary btn-sm" onclick="verAbonoPorRecibo(${n})">Ver abono / factura</button>`;
+  }else if(enRuta){
+    estadoHTML='<span class="badge b-warn">En ruta · por procesar</span>';
+    accion=`<button class="btn btn-ghost btn-sm" onclick="verAbonoPorRecibo(${n})">Ver cobro</button>`;
   }else if(ra){
     estadoHTML='<span class="badge b-muted">Anulado</span>';
     accion=`<button class="btn btn-ghost btn-sm" onclick="verReciboAnulado(${n})">Ver anulación</button>`;
@@ -646,17 +674,21 @@ window.verCuadreTalonario=function(id){
   const chips=n=>`<span onclick="anularReciboUI(${n},${t.id})" title="Clic para anular este recibo" style="cursor:pointer;display:inline-block;margin:2px;padding:3px 8px;border-radius:6px;font-family:monospace;font-size:12px;background:#FDECEA;color:#c0392b;font-weight:700;transition:background .15s" onmouseover="this.style.background='#f5c6cb'" onmouseout="this.style.background='#FDECEA'">${n}</span>`;
   // Chip verde (usado) — clickeable para ver el abono
   const okChip=n=>`<span onclick="verAbonoPorRecibo(${n})" title="Ver detalle del abono" style="cursor:pointer;display:inline-block;margin:2px;padding:3px 8px;border-radius:6px;font-family:monospace;font-size:11.5px;background:#E8F5E9;color:#1a7f37;transition:background .15s" onmouseover="this.style.background='#c8e6c9'" onmouseout="this.style.background='#E8F5E9'">${n}</span>`;
+  // Chip amarillo (cobrado en ruta, sin procesar) — clickeable para ver el cobro
+  const rutaChip=n=>`<span onclick="verAbonoPorRecibo(${n})" title="Cobrado en ruta, todavía sin aplicar a la factura" style="cursor:pointer;display:inline-block;margin:2px;padding:3px 8px;border-radius:6px;font-family:monospace;font-size:11.5px;background:var(--warn-bg);color:var(--warn);font-weight:600">${n}</span>`;
   // Chip gris (anulado) — clickeable para ver motivo / reactivar
   const anulChip=n=>{const ra=recibosAnulados.find(r=>r.numero===n);return `<span onclick="verReciboAnulado(${n})" title="${ra&&ra.motivo?('Motivo: '+ra.motivo.replace(/"/g,'')):'Recibo anulado'} — clic para ver" style="cursor:pointer;display:inline-block;margin:2px;padding:3px 8px;border-radius:6px;font-family:monospace;font-size:11.5px;background:#ECEFF1;color:#78909C;font-weight:600;text-decoration:line-through;transition:background .15s" onmouseover="this.style.background='#cfd8dc'" onmouseout="this.style.background='#ECEFF1'">${n}</span>`;};
   openMod('Cuadre · '+(t.descripcion||('Talón '+t.numeroInicial)),
     `<div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
        <div style="flex:1;min-width:80px;background:var(--surface-2);border-radius:8px;padding:9px 11px"><div style="font-size:11px;color:var(--muted)">Rango</div><div style="font-weight:700;font-family:monospace;font-size:13px">${t.numeroInicial}–${t.numeroFinal}</div></div>
-       <div style="flex:1;min-width:70px;background:#E8F5E9;border-radius:8px;padding:9px 11px"><div style="font-size:11px;color:#1a7f37">Usados</div><div style="font-weight:700;color:#1a7f37">${c.totalUsados}</div></div>
+       <div style="flex:1;min-width:70px;background:#E8F5E9;border-radius:8px;padding:9px 11px"><div style="font-size:11px;color:#1a7f37">Procesados</div><div style="font-weight:700;color:#1a7f37">${c.totalUsados}</div></div>
+       <div style="flex:1;min-width:70px;background:var(--warn-bg);border-radius:8px;padding:9px 11px"><div style="font-size:11px;color:var(--warn)">En ruta</div><div style="font-weight:700;color:var(--warn)">${c.totalEnRuta}</div></div>
        <div style="flex:1;min-width:70px;background:#FDECEA;border-radius:8px;padding:9px 11px"><div style="font-size:11px;color:#c0392b">Faltantes</div><div style="font-weight:700;color:#c0392b">${c.totalFaltantes}</div></div>
        <div style="flex:1;min-width:70px;background:#ECEFF1;border-radius:8px;padding:9px 11px"><div style="font-size:11px;color:#78909C">Anulados</div><div style="font-weight:700;color:#78909C">${c.totalAnulados}</div></div>
      </div>
      ${t.asignadoA?`<p style="font-size:13px;margin-bottom:12px">Responsable: <b>${t.asignadoA}</b></p>`:''}
      ${c.totalFaltantes>0?`<div style="margin-bottom:14px"><div style="font-size:12px;font-weight:700;color:#c0392b;margin-bottom:6px">⚠ Recibos sin procesar (${c.totalFaltantes}):</div><div>${c.faltantes.map(chips).join('')}</div><div style="font-size:11.5px;color:var(--muted);margin-top:8px">Hacé clic en un recibo para <b>anularlo</b> (si se dañó o no se usó) y que deje de contar como faltante.</div></div>`:'<div class="note n-ok" style="margin-bottom:14px"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg><span>¡Talonario cuadrado! No hay recibos sin procesar.</span></div>'}
+     ${c.totalEnRuta>0?`<div style="margin-bottom:14px"><div style="font-size:12px;font-weight:700;color:var(--warn);margin-bottom:6px">Cobrados en ruta, por procesar (${c.totalEnRuta}):</div><div>${c.enRuta.map(rutaChip).join('')}</div><div style="font-size:11.5px;color:var(--muted);margin-top:4px">El piloto ya cobró, pero todavía no se aplicó a la factura (sigue pendiente). Se procesa en Despachos → Cobros en ruta por conciliar.</div></div>`:''}
      ${c.totalAnulados>0?`<div style="margin-bottom:14px"><div style="font-size:12px;font-weight:700;color:#78909C;margin-bottom:6px">Recibos anulados (${c.totalAnulados}):</div><div>${c.anulados.map(anulChip).join('')}</div></div>`:''}
      <div><div style="font-size:12px;font-weight:700;color:#1a7f37;margin-bottom:6px">Recibos procesados (${c.totalUsados}):</div><div style="max-height:160px;overflow-y:auto">${c.usados.length?c.usados.map(okChip).join(''):'<span style="color:var(--muted);font-size:12px">Ninguno todavía</span>'}</div></div>`,
     null);
@@ -770,18 +802,30 @@ window.verAbonoPorRecibo=function(num){
     </table>`;
   } else {
     const c=cobroRuta;
+    // Cobro en ruta TODAVÍA SIN PROCESAR: el piloto lo cobró, pero no está
+    // aplicado a la factura (no hay abono). Que quede claro que NO está pagada.
+    const est={cobrado:'Cobrado por el piloto · por depositar',depositado:'Depositado por el piloto (boleta '+(c.noBoleta||'—')+')',recibido:'Recibido por logística · falta que contabilidad lo procese',procesado:'Procesado'}[c.estado]||c.estado||'—';
+    const d=documentos.find(x=>x.id===c.docId);
+    const saldo=d&&typeof arInfo==='function'?arInfo(d).saldo:null;
+    const modo=c.modo==='cheque'?('Cheque '+(c.cheque||'')+(c.banco?' ('+c.banco+')':'')):'Efectivo';
     cuerpo=`<div style="background:var(--surface-2);border-radius:10px;padding:14px 16px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-        <span style="font-family:monospace;font-weight:700;font-size:15px;color:#1a7f37">Recibo ${c.noRecibo||num}</span>
-        <span class="badge b-info">Cobro en ruta</span>
+        <span style="font-family:monospace;font-weight:700;font-size:15px;color:var(--warn)">Recibo ${c.noRecibo||num}</span>
+        <span class="badge b-warn">Cobro en ruta · sin procesar</span>
       </div>
       <table style="width:100%;font-size:13px">
         ${fila('Cliente',c.cliente||'—')}
-        ${fila('Monto',`<span style="color:#1a7f37">${money(c.monto)}</span>`)}
+        ${fila('Factura',c.docNum||'—')}
+        ${fila('Monto cobrado',money(c.monto))}
+        ${fila('Forma',modo)}
         ${fila('Fecha',fdate(c.fecha))}
         ${fila('Piloto',c.piloto||'—')}
+        ${fila('Estado',`<span style="color:var(--warn)">${est}</span>`)}
+        ${saldo!=null?fila('Saldo de la factura hoy',`<span style="color:${saldo>0.009?'var(--danger)':'#1a7f37'}">${money(saldo)}${saldo>0.009?' · pendiente':' · pagada'}</span>`):''}
       </table>
-    </div>`;
+    </div>
+    <div class="note" style="margin-top:12px;margin-bottom:0"><span>Este recibo <b>todavía no se aplicó a la factura</b>: la factura sigue pendiente hasta que contabilidad procese el cobro en <b>Despachos → Cobros en ruta por conciliar</b>.</span></div>
+    ${d?`<div style="text-align:right;margin-top:10px"><button class="btn btn-ghost btn-sm" onclick="irAFacturaDesdeRecibo(${d.id})">Ver factura →</button></div>`:''}`;
   }
 
   openMod('Detalle del recibo',cuerpo,null);

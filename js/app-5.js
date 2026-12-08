@@ -619,7 +619,9 @@ function _abReciboBuscaTalonario(){
   const usado=recibosUsados().has(n);
   const anulado=(typeof recibosAnulados!=='undefined'?recibosAnulados:[]).some(r=>r.numero===n);
   const desc=(t.descripcion||('Talón '+t.numeroInicial))+' ('+t.numeroInicial+'–'+t.numeroFinal+')';
-  if(usado) _set('#A8420E','Recibo '+n+' ya fue usado. Elegí otro número. · '+desc);
+  const _ruta=usado&&typeof recibosEnRuta==='function'?recibosEnRuta().get(n):null;
+  if(_ruta) _set('#A8420E','Recibo '+n+' es de un cobro en ruta de '+(_ruta.cliente||'')+' ('+money(_ruta.monto)+') sin procesar: procesalo en Despachos → Cobros en ruta por conciliar.');
+  else if(usado) _set('#A8420E','Recibo '+n+' ya fue usado. Elegí otro número. · '+desc);
   else if(anulado) _set('#A8420E','Recibo '+n+' está anulado. Elegí otro número. · '+desc);
   else _set('var(--ok)','Talonario: '+desc+' ✓');
 }
@@ -652,7 +654,7 @@ function openAbono(id){
         const _t=(talonarios||[]).find(x=>x.id===Number($('#ab-talonario')?.value));
         const _n=parseInt(($('#ab-recibo')?.value||'').replace(/\D/g,''),10);
         if(!_t||isNaN(_n)||_n<_t.numeroInicial||_n>_t.numeroFinal){$('#ab-err').style.display='flex';$('#ab-err').querySelector('span').textContent='El No. de recibo debe pertenecer al talonario seleccionado'+(_t?(' ('+_t.numeroInicial+'–'+_t.numeroFinal+')'):'');return;}
-        if(recibosUsados().has(_n)){$('#ab-err').style.display='flex';$('#ab-err').querySelector('span').textContent='Ese recibo ('+_n+') ya fue usado. Elegí el siguiente libre.';return;}
+        if(recibosUsados().has(_n)){const _rt=typeof recibosEnRuta==='function'?recibosEnRuta().get(_n):null;$('#ab-err').style.display='flex';$('#ab-err').querySelector('span').textContent=_rt?('El recibo '+_n+' es de un cobro en ruta sin procesar ('+(_rt.cliente||'')+' · '+money(_rt.monto)+'). Procesalo en Despachos → Cobros en ruta por conciliar, para no registrarlo dos veces.'):('Ese recibo ('+_n+') ya fue usado. Elegí el siguiente libre.');return;}
       }
       // Interruptor: sin la tabla de saldo a favor (migración no aplicada aún),
       // se mantiene el bloqueo viejo para no crear créditos que no se guardan.
