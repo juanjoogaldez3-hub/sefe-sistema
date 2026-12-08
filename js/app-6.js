@@ -175,8 +175,8 @@ function openFacturaProv(id){
       // Antes el contado no generaba ni movimiento ni póliza.
       if(tipoPago==='contado'&&cuentaContado&&typeof registrarMovimientoBanco==='function'){
         registrarMovimientoBanco({cuentaId:cuentaContado,tipo:'salida',monto:c.total,
-          concepto:'Pago contado · '+c.proveedorNombre+(c.docProv&&c.docProv!=='—'?(' · '+c.docProv):''),
-          categoria:'proveedor',origen:'pago_proveedor',origenId:c.id,referencia:c.docProv||null,
+          concepto:a.metodo==='Contado'?('Pago contado · '+c.proveedorNombre+(c.docProv&&c.docProv!=='—'?(' · '+c.docProv):'')):('Pago a '+c.proveedorNombre+' · '+(a.noRecibo||'')),
+          categoria:'proveedor',origen:'pago_proveedor',origenId:c.id,referencia:(a.metodo==='Contado'?c.docProv:a.referencia)||null,
           fecha:fechaF.slice(0,10),beneficiario:c.proveedorNombre});
       }
       closeMod();renderCompras();
@@ -691,11 +691,16 @@ function comprasContadoSinCuenta(){
   (typeof deEmpresa==='function'?deEmpresa(compras):(compras||[])).forEach(c=>{
     if(c.anulado)return;
     (c.abonos||[]).forEach((a,idx)=>{
-      if(a.anulado)return;
-      if(a.metodo!=='Contado')return;
+      if(a.anulado||a.esCierre)return;
+      // Contado (de la compra) y también pagos de Por pagar que salieron de un
+      // banco (transferencia/cheque/depósito) sin decir de qué cuenta: sin
+      // cuenta no hay movimiento ni póliza de cheque (pasó con CMP-0435).
+      // Los importados/históricos/migración son de antes de Bancos: no aplican.
+      if(!['Contado','Transferencia','Cheque','Depósito'].includes(a.metodo))return;
       if(a.cuentaBancoId)return; // ya tiene cuenta
-      // ¿ya existe un movimiento de banco para esta compra? entonces no está pendiente
-      const yaHayMov=(typeof movimientosBanco!=='undefined')&&movimientosBanco.some(m=>!m.anulado&&m.origen==='pago_proveedor'&&Number(m.origenId)===Number(c.id));
+      // ¿ya existe un movimiento de banco para este pago? entonces no está pendiente
+      const yaHayMov=(typeof movimientosBanco!=='undefined')&&movimientosBanco.some(m=>!m.anulado&&m.origen==='pago_proveedor'&&Number(m.origenId)===Number(c.id)&&
+        (a.metodo==='Contado'||Math.abs(Number(m.monto)-Number(a.monto))<0.005));
       if(yaHayMov)return;
       out.push({c,a,idx});
     });
@@ -711,7 +716,7 @@ function renderSinCuenta(){
   const tb=document.getElementById('t-sin-cuenta');if(!tb)return;
   tb.innerHTML=pend.map(({c,a,idx})=>`<tr>
     <td style="font-weight:600">${c.proveedorNombre||'—'}</td>
-    <td style="color:var(--muted)">${c.docProv||'—'}</td>
+    <td style="color:var(--muted)">CMP-${padn(c.id)}${c.docProv&&c.docProv!=='—'?' · '+c.docProv:''}<div style="font-size:11px;color:var(--muted-2)">${a.metodo==='Contado'?'Contado':a.metodo+(a.noRecibo?' · '+a.noRecibo:'')}</div></td>
     <td style="color:var(--muted)">${fdate(a.fecha||c.fecha)}</td>
     <td class="num" style="font-weight:700">${money(a.monto)}</td>
     <td style="text-align:right"><button class="btn btn-primary btn-sm" onclick="asignarCuentaContado(${c.id},${idx})">Asignar cuenta</button></td>
@@ -724,7 +729,7 @@ function asignarCuentaContado(compraId,idx){
   const a=(c.abonos||[])[idx];if(!a||a.anulado){toast('El pago ya no está disponible',null,true);renderBancos();return;}
   if(!cuentasActivasBanco().length){toast('Sin cuentas','Creá primero una cuenta de banco',true);return;}
   openMod('Asignar cuenta · '+c.proveedorNombre,
-    `<p style="font-size:12.5px;color:var(--muted);margin-bottom:14px">Compra CMP-${padn(c.id)} · Pago de contado por <b style="color:var(--ink)">${money(a.monto)}</b> del ${fdate(a.fecha||c.fecha)}.</p>
+    `<p style="font-size:12.5px;color:var(--muted);margin-bottom:14px">Compra CMP-${padn(c.id)} · ${a.metodo==='Contado'?'Pago de contado':'Pago ('+a.metodo+(a.noRecibo?' · '+a.noRecibo:'')+')'} por <b style="color:var(--ink)">${money(a.monto)}</b> del ${fdate(a.fecha||c.fecha)}.</p>
      <div class="row">${selectorCuentaBancoHTML('sc-cuenta','¿De qué cuenta salió el dinero?',(cuentasActivasBanco(c.empresa||'SEFE')[0]||{}).id,c.empresa||'SEFE')}</div>
      <div class="row"><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="sc-poliza" checked style="width:auto"> Generar póliza de cheque</label></div>
      <div class="note n-danger" id="sc-err" style="display:none;margin-bottom:0"><svg viewBox="0 0 24 24"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg><span></span></div>`,
@@ -735,11 +740,11 @@ function asignarCuentaContado(compraId,idx){
       if(typeof actualizarCuentaPagoProveedor==='function')actualizarCuentaPagoProveedor(a);
       if(typeof registrarMovimientoBanco==='function'){
         registrarMovimientoBanco({cuentaId:cuenta,tipo:'salida',monto:a.monto,
-          concepto:'Pago contado · '+c.proveedorNombre+(c.docProv&&c.docProv!=='—'?(' · '+c.docProv):''),
-          categoria:'proveedor',origen:'pago_proveedor',origenId:c.id,referencia:c.docProv||null,
+          concepto:a.metodo==='Contado'?('Pago contado · '+c.proveedorNombre+(c.docProv&&c.docProv!=='—'?(' · '+c.docProv):'')):('Pago a '+c.proveedorNombre+' · '+(a.noRecibo||'')),
+          categoria:'proveedor',origen:'pago_proveedor',origenId:c.id,referencia:(a.metodo==='Contado'?c.docProv:a.referencia)||null,
           fecha:(a.fecha||c.fecha),beneficiario:c.proveedorNombre,sinPoliza:!$('#sc-poliza')?.checked});
       }
-      logAudit('Cuenta asignada a compra contado','CMP-'+padn(c.id)+' · '+c.proveedorNombre+' · '+money(a.monto));
+      logAudit(a.metodo==='Contado'?'Cuenta asignada a compra contado':'Cuenta asignada a pago a proveedor','CMP-'+padn(c.id)+' · '+c.proveedorNombre+' · '+money(a.monto));
       closeMod();renderBancos();renderCompras&&renderCompras();
       toast('✓ Cuenta asignada','Movimiento de banco registrado por '+money(a.monto));
     });
@@ -1771,6 +1776,9 @@ function openAbonoProv(id){
       if(!(monto>0)){$('#pp-err').style.display='flex';$('#pp-err').querySelector('span').textContent='El monto debe ser mayor a cero';return;}
       if(monto>saldo+0.001){$('#pp-err').style.display='flex';$('#pp-err').querySelector('span').textContent='El pago no puede superar el saldo de '+money(saldo);return;}
       const _noRec=$('#pp-recibo').value, _cuenta=$('#pp-cuenta')?.value||null, _ref=$('#pp-ref').value;
+      // Sin cuenta no hay movimiento de banco ni póliza de cheque: obligatoria,
+      // salvo efectivo (puede salir de caja) o si la empresa no tiene cuentas.
+      if(!_cuenta&&$('#pp-met').value!=='Efectivo'&&cuentasActivasBanco(c.empresa||'SEFE').length){$('#pp-err').style.display='flex';$('#pp-err').querySelector('span').textContent='Elegí de qué cuenta salió el dinero (sin cuenta no se genera la póliza de cheque)';return;}
       const _pago={fecha:$('#pp-fecha').value||hoy,monto,metodo:$('#pp-met').value,referencia:_ref,noRecibo:_noRec,comprobante:_compFoto,cuentaBancoId:_cuenta,registradoPor:currentUser,registradoEl:new Date().toISOString(),anulado:false,empresa:c.empresa||empresaParaNuevo()};
       // Guardar el abono PRIMERO y esperar confirmación. Si falla, no seguimos: así
       // nunca queda un movimiento de banco sin su abono (la compra mostraría pendiente).
@@ -1933,6 +1941,7 @@ async function _guardarPagoVariasProv(){
   const metodo=$('#pgp-met')?.value||'';
   const ref=($('#pgp-ref')?.value||'').trim();
   const cuenta=$('#pgp-cuenta')?.value||null;
+  if(!cuenta&&metodo!=='Efectivo'&&cuentasActivasBanco(items[0].c.empresa||'SEFE').length)return err('Elegí de qué cuenta salió el dinero (sin cuenta no se genera la póliza de cheque)');
   const foto=_compFoto; const ahora=new Date().toISOString();
   // Guardar los pagos uno por uno y esperar cada confirmación. Si uno falla se
   // para ahí, y el banco registra sólo lo que de verdad quedó guardado.
