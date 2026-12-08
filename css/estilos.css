@@ -819,3 +819,4 @@ tr.fila-atrasada>td:first-child{box-shadow:inset 3px 0 0 var(--danger)}
   #v-despachos .desp-tabla input[type=checkbox]{width:18px;height:18px;margin:0}
 }
 @media(max-width:600px){#v-despachos .tbl-toolbar>input[type=date]{flex:1 1 60%;max-width:none!important;margin-left:calc(32% + 8px)}}
+.pc-ligar{margin-top:6px;font-size:12px;padding:4px 8px;max-width:260px;width:100%}

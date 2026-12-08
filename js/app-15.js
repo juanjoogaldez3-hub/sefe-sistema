@@ -58,6 +58,10 @@ function _pcCantLinea(p,it){
   return c;
 }
 
+// Opción especial del selector: productos que se venden (o hay en bodega)
+// pero no tienen proveedor ni se le han comprado a nadie en el último año.
+// Sin esto quedaban fuera de todos los planes (ej. IP6469 en LAML).
+const PC_SIN='__sin';
 // Cálculo completo del plan para la empresa activa y un proveedor.
 function _pcCalcular(provId){
   const P=_pcParams(), ahora=Date.now();
@@ -80,6 +84,9 @@ function _pcCalcular(provId){
   // Productos del proveedor: marcados con él o comprados a él en el último año.
   const comprados=new Set(), compProv=deEmpresa(compras||[]).filter(c=>!c.anulado&&String(c.proveedorId)===String(provId));
   compProv.filter(c=>_pcFechaMs(c.fecha)>=ahora-365*_pcDia).forEach(c=>(c.items||[]).forEach(it=>comprados.add(String(it.id))));
+  // Para "Sin proveedor": lo comprado a CUALQUIER proveedor en el último año.
+  const compradosCualquiera=new Set();
+  if(provId===PC_SIN)deEmpresa(compras||[]).filter(c=>!c.anulado&&_pcFechaMs(c.fecha)>=ahora-365*_pcDia).forEach(c=>(c.items||[]).forEach(it=>compradosCualquiera.add(String(it.id))));
   // En camino: compras (de cualquier proveedor) todavía sin recibir completas.
   const camino={};
   deEmpresa(compras||[]).filter(c=>!c.anulado&&c.estadoRecepcion!=='recibida').forEach(c=>(c.items||[]).forEach(it=>{
@@ -88,7 +95,9 @@ function _pcCalcular(provId){
   const minDias=(Number(P.entrega)||0)+(Number(P.colchon)||0), maxDias=Math.max(minDias,Number(P.maximo)||0);
   const filas=[];
   deEmpresa(productos||[]).filter(p=>p.activo!==false&&!(typeof esServicio==='function'&&esServicio(p))).forEach(p=>{
-    const delProv=(Array.isArray(p.proveedorIds)&&p.proveedorIds.map(String).includes(String(provId)))||comprados.has(String(p.id));
+    const delProv=provId===PC_SIN
+      ? (!(Array.isArray(p.proveedorIds)&&p.proveedorIds.length)&&!compradosCualquiera.has(String(p.id)))
+      : ((Array.isArray(p.proveedorIds)&&p.proveedorIds.map(String).includes(String(provId)))||comprados.has(String(p.id)));
     if(!delProv)return;
     const lineas=(vend[p.id]||[]).concat(p.codigo&&vend[p.codigo]?vend[p.codigo]:[]);
     const vendido=lineas.reduce((s,it)=>s+_pcCantLinea(p,it),0);
@@ -145,9 +154,11 @@ function _pcDiasTxt(d){ return d===Infinity?'—':(d>=999?'+999':_pcNum(d)); }
 function renderPlanCompras(){
   const box=document.getElementById('pc-body'); if(!box)return;
   const provs=deEmpresa(proveedores||[]).filter(p=>p.activo!==false).sort((a,b)=>(a.nombre||'').localeCompare(b.nombre||'','es'));
-  if(_pcProv==null||!provs.some(p=>String(p.id)===String(_pcProv)))_pcProv=_pcProvDefault();
+  if(_pcProv==null||(_pcProv!==PC_SIN&&!provs.some(p=>String(p.id)===String(_pcProv))))_pcProv=_pcProvDefault();
   if(_pcProv==null){ box.innerHTML='<div class="panel"><div class="panel-body"><div class="empty">No hay proveedores en esta empresa.</div></div></div>'; return; }
-  const prov=provs.find(p=>String(p.id)===String(_pcProv));
+  const sinProv=_pcProv===PC_SIN;
+  const nSin=sinProv?null:_pcCalcular(PC_SIN).filas.filter(f=>f.vdia>0).length;
+  const prov=sinProv?{id:PC_SIN,nombre:'Sin proveedor asignado',diasCredito:0}:provs.find(p=>String(p.id)===String(_pcProv));
   const provN=String(prov&&prov.nombre||'').replace(/\.+$/,'');
   const R=_pcCalcular(_pcProv), P=R.P;
   const cobro=_pcDiasCobro();
@@ -162,30 +173,49 @@ function renderPlanCompras(){
   const reglaOk=ciclo!=null&&credDias?ciclo<=credDias:null;
   const kpi=(lbl,val,sub,cls)=>`<div class="pc-kpi${cls?' '+cls:''}"><small>${lbl}</small><b>${val}</b>${sub?`<span>${sub}</span>`:''}</div>`;
   const head=`<div class="panel"><div class="panel-body pc-top">
-      <div><label>Proveedor</label><select onchange="_pcSetProv(this.value)">${provs.map(p=>`<option value="${p.id}"${String(p.id)===String(_pcProv)?' selected':''}>${escHtml(p.nombre)}</option>`).join('')}</select></div>
+      <div><label>Proveedor</label><select onchange="_pcSetProv(this.value)">${provs.map(p=>`<option value="${p.id}"${String(p.id)===String(_pcProv)?' selected':''}>${escHtml(p.nombre)}</option>`).join('')}<option value="${PC_SIN}"${sinProv?' selected':''}>⚠ Sin proveedor asignado${nSin?` (${nSin} con venta)`:''}</option></select></div>
       <div class="pc-params">Entrega <b>${P.entrega} d</b> · colchón <b>${P.colchon} d</b> · pedir cuando alcance para menos de <b>${R.minDias} d</b> · máximo <b>${R.maxDias} d</b> de stock · venta promedio de los últimos <b>${_pcNum(R.ventana)} d</b>
         ${(currentRole==='admin'||currentRole==='gerencia')?`<button class="btn btn-ghost btn-sm" onclick="_pcAbrirParams()">⚙ Parámetros</button>`:''}</div>
     </div></div>`;
   const avisoDatos=R.diasDatos<(Number(P.ventana)||60)?`<div class="note" style="margin:0 0 12px"><span>📊 Esta empresa tiene detalle de ventas solo desde hace <b>${_pcNum(R.diasDatos)} días</b>: el promedio se calcula con esos días. Mientras más días pasen, más exacto.</span></div>`:'';
   const kpis=`<div class="pc-kpis">
-      ${kpi('Stock de este proveedor (a costo)',money(R.valor),R.diasCob!=null?`alcanza para <b>${_pcNum(R.diasCob)} días</b> de venta`:'sin ventas en el período',R.diasCob!=null&&R.diasCob>R.maxDias?'warn':'')}
+      ${kpi(sinProv?'Stock sin proveedor (a costo)':'Stock de este proveedor (a costo)',money(R.valor),R.diasCob!=null?`alcanza para <b>${_pcNum(R.diasCob)} días</b> de venta`:'sin ventas en el período',R.diasCob!=null&&R.diasCob>R.maxDias?'warn':'')}
       ${kpi('Se vende al mes (a costo)',money(R.costoMes),'promedio del período')}
       ${kpi('Sobra (arriba del máximo)',money(valSobra+valSin),`${cnt.sobra} con exceso · ${cnt.sinmov} sin movimiento`,valSobra+valSin>0?'warn':'')}
       ${kpi('Pedido sugerido hoy',money(valPed),`${ped.length} producto${ped.length!==1?'s':''}`,ped.length?'danger':'')}
-      ${kpi('Crédito con el proveedor',R.limite?money(disp):money(R.deuda),R.limite?`disponible de ${money(R.limite)} · debemos ${money(R.deuda)}`:`debemos · <a href="javascript:_pcAbrirParams()">poner límite</a>`,R.limite&&disp<valPed?'danger':'')}
-      ${kpi('Comprado este mes',money(R.compradoMes),`se vende ~${money(R.costoMes)} al mes`,R.compradoMes>R.costoMes*1.05?'warn':'')}
+      ${sinProv?'':kpi('Crédito con el proveedor',R.limite?money(disp):money(R.deuda),R.limite?`disponible de ${money(R.limite)} · debemos ${money(R.deuda)}`:`debemos · <a href="javascript:_pcAbrirParams()">poner límite</a>`,R.limite&&disp<valPed?'danger':'')}
+      ${sinProv?'':kpi('Comprado este mes',money(R.compradoMes),`se vende ~${money(R.costoMes)} al mes`,R.compradoMes>R.costoMes*1.05?'warn':'')}
     </div>
     ${ciclo!=null&&credDias?`<div class="note ${reglaOk?'n-ok':''}" style="margin:0 0 12px"><span>💡 <b>Regla del dinero:</b> ${R.maxDias} días en bodega + ${_pcNum(cobro)} días que tardan los clientes en pagar = <b>${_pcNum(ciclo)} días</b> ${reglaOk?'≤':'>'} ${credDias} días de crédito de ${escHtml(provN)}. ${reglaOk?'Lo que se compra se vende y se cobra antes de pagarlo ✓':'El dinero llega después del vencimiento: bajá el máximo de días.'}</span></div>`:''}
     ${R.vencido>0?`<div class="note" style="margin:0 0 12px;border-color:var(--danger)"><span>⚠ Hay <b>${money(R.vencido)}</b> vencido con ${escHtml(provN)}.</span></div>`:''}`;
   // El flujo de dinero usa el saldo de Bancos: solo lo ve el Administrador.
-  const verFlujo=currentRole==='admin';
+  const verFlujo=currentRole==='admin'&&!sinProv;
   if(!verFlujo&&_pcTab==='flujo')_pcTab='productos';
   const tabs=`<div class="ct-tabs pc-tabs"><button class="ct-tab${_pcTab==='productos'?' on':''}" onclick="_pcSetTab('productos')">📦 Productos<span class="pc-solo-pc"> y pedido</span></button>${verFlujo?`<button class="ct-tab${_pcTab==='flujo'?' on':''}" onclick="_pcSetTab('flujo')">💵 Flujo de dinero<span class="pc-solo-pc"> (8 semanas)</span></button>`:''}</div>`;
   box.innerHTML=head+avisoDatos+kpis+tabs+(_pcTab==='flujo'&&verFlujo?_pcFlujoHTML(prov,R,cobro):_pcProductosHTML(R,cnt,ped,valPed,prov));
 }
 window.renderPlanCompras=renderPlanCompras;
 
+// Ligar un producto a un proveedor desde "Sin proveedor asignado".
+async function _pcLigar(pid,provId){
+  if(!provId)return;
+  const p=(productos||[]).find(x=>x.id===pid), pv=(proveedores||[]).find(x=>String(x.id)===String(provId));
+  if(!p||!pv)return;
+  if(!(typeof canEditInventario==='function'&&canEditInventario())){toast('Sin permiso','Tu rol no puede editar productos',true);return;}
+  const ids=(Array.isArray(p.proveedorIds)?p.proveedorIds:[]).map(Number);
+  if(!ids.includes(Number(pv.id)))ids.push(Number(pv.id));
+  p.proveedorIds=ids;
+  const ok=typeof guardarProducto==='function'?await guardarProducto(p):true;
+  if(ok===false){toast('✕ No se guardó','No se pudo ligar el producto. Revisá tu conexión.',true);return;}
+  if(typeof logAudit==='function')logAudit('Producto ligado a proveedor',(p.codigo||'')+' · '+(p.nombre||'')+' → '+pv.nombre+' (desde Plan de compras)');
+  toast('✓ Producto ligado',(p.codigo||p.nombre)+' → '+pv.nombre+'. Ya sale en su plan de compras.');
+  renderPlanCompras();
+}
+window._pcLigar=_pcLigar;
 function _pcProductosHTML(R,cnt,ped,valPed,prov){
+  const sinProv=prov&&prov.id===PC_SIN, puedeLigar=sinProv&&typeof canEditInventario==='function'&&canEditInventario();
+  const provsLigar=puedeLigar?deEmpresa(proveedores||[]).filter(p=>p.activo!==false).sort((a,b)=>(a.nombre||'').localeCompare(b.nombre||'','es')):[];
+  const selLigar=f=>puedeLigar?`<select class="pc-ligar" onchange="_pcLigar(${f.p.id},this.value)"><option value="">🔗 Ligar a proveedor…</option>${provsLigar.map(v=>`<option value="${v.id}">${escHtml(v.nombre)}</option>`).join('')}</select>`:'';
   const q=_pcBusca.trim().toLowerCase();
   const orden={pedir:0,sobra:1,sinmov:2,bien:3};
   let fs=R.filas.filter(f=>_pcFiltro==='todos'||f.estado===_pcFiltro);
@@ -196,7 +226,7 @@ function _pcProductosHTML(R,cnt,ped,valPed,prov){
     const nota=f.estado==='sobra'?`sobran ${money(f.valorExceso)} · ${_pcNum(f.dias-R.maxDias)} d de más`:(f.estado==='sinmov'?(f.diasSinVenta!=null?`última venta hace ${f.diasSinVenta} d`:'nunca se ha vendido'):(f.estado==='pedir'?`se acaba en ~${_pcNum(f.dias)} d`:''));
     return `<tr class="pc-r-${f.estado}">
       <td><span class="pc-est pc-est-${cl}">${ic} ${lb}</span></td>
-      <td><b>${escHtml(f.p.nombre||'')}</b><div class="pc-sub">${escHtml(f.p.codigo||'')}${f.p.skuProveedor?' · prov. '+escHtml(f.p.skuProveedor):''}${nota?' · '+nota:''}</div></td>
+      <td><b>${escHtml(f.p.nombre||'')}</b><div class="pc-sub">${escHtml(f.p.codigo||'')}${f.p.skuProveedor?' · prov. '+escHtml(f.p.skuProveedor):''}${nota?' · '+nota:''}</div>${selLigar(f)}</td>
       <td class="num">${_pcNum(f.vdia*30,1)} <span class="pc-u">${u}</span></td>
       <td class="num">${_pcNum(f.stock,1)}${f.enCamino?`<div class="pc-sub">+${_pcNum(f.enCamino,1)} en camino</div>`:''}</td>
       <td class="num"><b>${_pcDiasTxt(f.dias)}</b></td>
@@ -204,9 +234,9 @@ function _pcProductosHTML(R,cnt,ped,valPed,prov){
       <td class="num">${f.sugerido?money(f.valorSug):''}</td></tr>`;};
   const card=f=>{const [ic,lb,cl]=PC_EST[f.estado];const u=f.unidad==='caja'?'cajas':escHtml(f.unidad);
     return `<div class="pc-card pc-r-${f.estado}"><div class="pc-card-top"><span class="pc-est pc-est-${cl}">${ic} ${lb}</span>${f.sugerido?`<b>Pedir ${_pcNum(f.sugerido)} ${u}</b>`:''}</div>
-      <div class="pc-card-nom">${escHtml(f.p.nombre||'')}</div><div class="pc-sub">${escHtml(f.p.codigo||'')}${f.p.skuProveedor?' · prov. '+escHtml(f.p.skuProveedor):''}</div>
+      <div class="pc-card-nom">${escHtml(f.p.nombre||'')}</div><div class="pc-sub">${escHtml(f.p.codigo||'')}${f.p.skuProveedor?' · prov. '+escHtml(f.p.skuProveedor):''}</div>${selLigar(f)}
       <div class="pc-card-g"><div><small>Vende/mes</small><b>${_pcNum(f.vdia*30,1)}</b></div><div><small>Hay</small><b>${_pcNum(f.stock,1)}${f.enCamino?'+'+_pcNum(f.enCamino,1):''}</b></div><div><small>Alcanza</small><b>${_pcDiasTxt(f.dias)} d</b></div><div><small>${f.estado==='sobra'||f.estado==='sinmov'?'Sobra':'Pedido'}</small><b>${money(f.estado==='sobra'||f.estado==='sinmov'?f.valorExceso:f.valorSug)}</b></div></div></div>`;};
-  return `<div class="panel"><div class="panel-head pc-ph"><h3>Productos de ${escHtml(prov.nombre)}</h3>
+  return `${sinProv?`<div class="note" style="margin:0 0 12px"><span>⚠ Estos productos <b>se venden o hay en bodega, pero no tienen proveedor</b> y no se le han comprado a nadie en el último año: por eso no salen en el plan de ningún proveedor. ${puedeLigar?'Usá <b>🔗 Ligar a proveedor</b> en cada uno para que entre en su plan.':'Pedile a quien maneja inventario que los ligue a su proveedor.'}</span></div>`:''}<div class="panel"><div class="panel-head pc-ph"><h3>${sinProv?'Productos sin proveedor':'Productos de '+escHtml(prov.nombre)}</h3>
       <div class="pc-acc">
         <label class="pc-llenar" title="Además de los que están por acabarse, completar al máximo los que están bien (para aprovechar el mismo pedido)"><input type="checkbox" ${_pcLlenar?'checked':''} onchange="_pcLlenar=this.checked;renderPlanCompras()"> Llenar también los 🟢</label>
         <button class="btn btn-ghost btn-sm" onclick="_pcCopiarPedido()" ${ped.length?'':'disabled'}>📋 Copiar pedido</button>
