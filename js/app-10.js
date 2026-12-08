@@ -918,6 +918,14 @@ function badgeEntregaHTML(d){
   return `<div><span class="badge ${cls}" style="${st}">${txt}${quien&&est!=='sin'?' · '+escHtml(quien):''}</span></div>`;
 }
 window.badgeEntregaHTML=badgeEntregaHTML;
+// Hora en que se marcó entregado (la guarda el celular del piloto al
+// entregar, en entregaInfo.fecha). Hoy → "hoy 10:17"; otro día → "05-12-2026 10:17".
+function horaEntregaTxt(d){
+  const f=d&&d.entregaInfo&&d.entregaInfo.fecha; if(!f)return '';
+  const t=fdatehora(f); if(!t||t==='—')return '';
+  return fechaLocalDe(f)===fechaHoyGT()?'hoy '+t.slice(11):t;
+}
+window.horaEntregaTxt=horaEntregaTxt;
 // ── Fecha programada (entregas y paradas) y nota para el repartidor ──
 // Sin fecha = "para hoy / ya" (como funcionaba siempre).
 function _fechaProg(x){ const f=x&&(x.fechaEntrega||x.fecha); return f?String(f).slice(0,10):null; }
@@ -2077,7 +2085,7 @@ function renderDespachos(){
       <td style="color:var(--muted);font-size:12px;max-width:170px;white-space:normal">${dirEntrega(d)}</td>
       <td class="num" style="font-weight:600">${money(d.totales.total)}</td>
       <td>${piloto?piloto.nombre:'<span style="color:var(--muted-2)">—</span>'}</td>
-      <td><span class="badge ${ec}">${en}</span></td>
+      <td><span class="badge ${ec}">${en}</span>${est==='entregado'&&horaEntregaTxt(d)?`<div style="font-size:11px;color:var(--muted);margin-top:3px;white-space:nowrap">🕐 ${horaEntregaTxt(d)}</div>`:''}</td>
       <td>${acts}</td>
     </tr>`;
   }).join('');
@@ -2693,7 +2701,8 @@ function renderMisEntregas(){
         ? `<button class="btn btn-primary btn-sm" onclick="marcarEntregadoGrupo(${d.clienteId})">✓ Entregar las ${_ng} juntas</button> <button class="btn btn-ghost btn-sm" onclick="marcarEntregado(${d.id})">Solo esta</button> <button class="btn btn-ghost btn-sm" style="color:var(--danger)" onclick="noEntregado(${d.id})">✕ No se pudo entregar</button>`
         : `<button class="btn btn-primary btn-sm" onclick="marcarEntregado(${d.id})">✓ Marcar entregado</button> <button class="btn btn-ghost btn-sm" style="color:var(--danger)" onclick="noEntregado(${d.id})">✕ No se pudo entregar</button>`;}
       else if(est==='entregado'){
-        btn=`<span class="badge b-ok">✓ Entregado a ${d.entregaInfo?.recibe||'—'}</span>`;
+        const _h=horaEntregaTxt(d);
+        btn=`<span class="badge b-ok">✓ Entregado a ${escHtml(d.entregaInfo?.recibe||'—')}${_h?' · 🕐 '+_h:''}</span>`;
         // ¿Le pagaron también otra factura con el mismo recibo/cheque?
         const _cb=(cobrosRuta||[]).find(c=>c.docId===d.id&&c.estado!=='procesado');
         if(_cb)btn+=`<button class="btn btn-ghost btn-sm" onclick="cobroOtraFacturaDe(${_cb.id})" title="El cliente pagó otra factura con este mismo recibo/cheque">➕ Otra factura en este recibo</button>`;
