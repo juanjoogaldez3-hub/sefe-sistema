@@ -180,7 +180,7 @@ function renderPlanCompras(){
   // El flujo de dinero usa el saldo de Bancos: solo lo ve el Administrador.
   const verFlujo=currentRole==='admin';
   if(!verFlujo&&_pcTab==='flujo')_pcTab='productos';
-  const tabs=`<div class="ct-tabs pc-tabs"><button class="ct-tab${_pcTab==='productos'?' on':''}" onclick="_pcSetTab('productos')">📦 Productos y pedido</button>${verFlujo?`<button class="ct-tab${_pcTab==='flujo'?' on':''}" onclick="_pcSetTab('flujo')">💵 Flujo de dinero (8 semanas)</button>`:''}</div>`;
+  const tabs=`<div class="ct-tabs pc-tabs"><button class="ct-tab${_pcTab==='productos'?' on':''}" onclick="_pcSetTab('productos')">📦 Productos<span class="pc-solo-pc"> y pedido</span></button>${verFlujo?`<button class="ct-tab${_pcTab==='flujo'?' on':''}" onclick="_pcSetTab('flujo')">💵 Flujo de dinero<span class="pc-solo-pc"> (8 semanas)</span></button>`:''}</div>`;
   box.innerHTML=head+avisoDatos+kpis+tabs+(_pcTab==='flujo'&&verFlujo?_pcFlujoHTML(prov,R,cobro):_pcProductosHTML(R,cnt,ped,valPed,prov));
 }
 window.renderPlanCompras=renderPlanCompras;

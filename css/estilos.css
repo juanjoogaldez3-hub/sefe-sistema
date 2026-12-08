@@ -765,3 +765,28 @@ tr.fila-atrasada>td{background:color-mix(in srgb,var(--danger) 7%,transparent)}
 tr.fila-atrasada>td:first-child{box-shadow:inset 3px 0 0 var(--danger)}
 .ent-card.ent-atrasada{border-color:color-mix(in srgb,var(--danger) 55%,transparent);background:color-mix(in srgb,var(--danger) 5%,var(--surface,#fff));box-shadow:inset 4px 0 0 var(--danger)}
 .cq-item.cq-atras:not(.ok){border-color:color-mix(in srgb,var(--danger) 50%,transparent);background:color-mix(in srgb,var(--danger) 6%,transparent)}
+
+/* ── Celular: ajustes de los módulos nuevos (dic-2026) ───────── */
+@media(max-width:600px){
+  /* Indicadores (KPIs): dos por fila en vez de uno por renglón */
+  .kpis>.kpi{flex:1 1 calc(50% - 6px);border-bottom:1px solid var(--line)}
+  .kpis>.kpi:nth-child(2n){border-right:none}
+  /* Despachos: filtros en pares (etiqueta + menú) y botones en dos columnas */
+  #v-despachos .tbl-toolbar{gap:8px}
+  #v-despachos .tbl-toolbar>label{flex:0 0 32%;margin:0}
+  #v-despachos .tbl-toolbar>select{flex:1 1 60%;max-width:none!important}
+  #v-despachos .tbl-toolbar>.btn{flex:1 1 calc(50% - 4px);margin-left:0!important;justify-content:center;white-space:normal;text-align:center;min-height:38px}
+}
+@media(max-width:700px){
+  .pc-solo-pc{display:none}
+  .pc-tabs .ct-tab{flex:1;text-align:center;padding:9px 6px}
+  /* Flujo de dinero como tarjetas: sin ancho mínimo (si no, los montos quedan fuera) */
+  .pc-tabla.pc-flujo{min-width:0}
+  .panel table.cards tbody tr.pc-neg{background:var(--danger-bg)}
+  .panel table.cards tbody tr.pc-neg td{background:transparent}
+  .pc-acc .btn{white-space:nowrap}
+  .pc-llenar{width:100%}
+  .pc-card-g{grid-template-columns:1fr 1fr 1fr 1.35fr}
+  .pc-card-g b{font-size:12.5px;white-space:nowrap}
+  .pc-kpi small{font-size:10px}
+}
