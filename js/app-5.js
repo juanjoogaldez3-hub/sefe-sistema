@@ -1222,6 +1222,17 @@ function openAnularAbono(facturaId,abonoIdx){
         creditosCliente=creditosCliente||[];creditosCliente.push(_cr);
         if(typeof guardarCredito==='function')guardarCredito(_cr);
       }
+      // Si el abono vino de un cobro en ruta, ese cobro vuelve a "recibido"
+      // para que se pueda procesar otra vez (ej. el recibo cubría 2 facturas).
+      // Antes quedaba "procesado" con su abono anulado y no había cómo rehacerlo.
+      if(a.origenCobroRuta&&typeof cobrosRuta!=='undefined'){
+        const _cr=cobrosRuta.find(x=>x.id===a.origenCobroRuta);
+        if(_cr&&_cr.estado==='procesado'){
+          _cr.estado='recibido';_cr.procesadoPor=null;_cr.procesadoFecha=null;
+          if(typeof guardarCobroRuta==='function')guardarCobroRuta(_cr);
+          logAudit('Cobro en ruta regresado a recibido','Recibo '+(_cr.noRecibo||'—')+' · '+(_cr.cliente||'')+' · '+money(_cr.monto)+' · por anulación de su abono');
+        }
+      }
       const nuevo=arInfo(f);f.estadoPago=nuevo.estado;
       openHistorialAbonos(facturaId);renderCobros();
       logAudit('Abono anulado','Factura '+f.serie+'-'+f.numeroDte+' · '+money(a.monto)+' · Motivo: '+motivo);
