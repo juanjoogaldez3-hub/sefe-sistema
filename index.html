@@ -6,11 +6,11 @@
 <title>SEFE · Pedidos y Facturación</title>
 <!-- Versión de la app (se sube en cada publicación junto con los ?v=). Sirve para
      avisar a quien tenga la pantalla abierta que hay una versión nueva. -->
-<script>window.APP_VERSION='v=20261208e';</script>
+<script>window.APP_VERSION='v=20261208f';</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/estilos.css?v=20261208e">
+<link rel="stylesheet" href="css/estilos.css?v=20261208f">
 <!-- PWA: instalable como app (ícono propio, pantalla completa) -->
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#173916">
@@ -33,13 +33,13 @@
 <!-- Librería de Supabase (conexión a la base de datos) -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <!-- Tus credenciales (editás este archivo una sola vez) -->
-<script src="config.js?v=20261208e"></script>
+<script src="config.js?v=20261208f"></script>
 <!-- Lógica de conexión (este lo puedo actualizar sin que pierdas credenciales) -->
-<script src="db.js?v=20261208e"></script>
+<script src="db.js?v=20261208f"></script>
 <!-- Entregas sin señal: cola en el teléfono que se envía sola al volver la conexión -->
-<script src="cola.js?v=20261208e"></script>
+<script src="cola.js?v=20261208f"></script>
 <!-- Sincronización en vivo: evita tener que dar F5 para ver los cambios de los demás -->
-<script src="realtime.js?v=20261208e"></script>
+<script src="realtime.js?v=20261208f"></script>
 </head>
 <body>
 <!-- ══════════ PANTALLA DE CARGA (oculta hasta que se necesite) ══════════ -->
@@ -582,6 +582,11 @@
             </select>
             <label style="margin:0;font-size:11.5px">Piloto</label>
             <select id="desp-piloto" style="max-width:160px" onchange="renderDespachos()"><option value="">Todos</option></select>
+            <label style="margin:0;font-size:11.5px">Fecha</label>
+            <select id="desp-fecha" style="max-width:170px" onchange="_despFechaCambio()">
+              <option value="">Todas las fechas</option><option value="hoy">Ruta de hoy</option><option value="atrasadas">Atrasadas</option><option value="manana">Mañana</option><option value="dia">Elegir un día…</option>
+            </select>
+            <input type="date" id="desp-fecha-dia" style="max-width:160px;display:none" onchange="renderDespachos()">
             <button class="btn btn-primary btn-sm" id="desp-bulk-btn" style="display:none" onclick="asignarMasivo()">Asignar seleccionadas</button>
             <button class="btn btn-ghost btn-sm" id="desp-bulk-desasig" style="display:none;color:var(--danger)" onclick="desasignarMasivo()">Quitar asignación</button>
             <button class="btn btn-ghost btn-sm" id="desp-bulk-fecha" style="display:none" onclick="programarFechaMasivo()" title="Ponerles a las seleccionadas el día de entrega (sin cambiar el repartidor)">📅 Programar fecha</button>
@@ -955,21 +960,21 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="js/marca-laml.js?v=20261208e"></script>
-<script src="js/app-1.js?v=20261208e"></script>
-<script src="js/app-2.js?v=20261208e"></script>
-<script src="js/app-3.js?v=20261208e"></script>
-<script src="js/app-4.js?v=20261208e"></script>
-<script src="js/app-5.js?v=20261208e"></script>
-<script src="js/app-6.js?v=20261208e"></script>
-<script src="js/app-7.js?v=20261208e"></script>
-<script src="js/app-8.js?v=20261208e"></script>
-<script src="js/app-9.js?v=20261208e"></script>
-<script src="js/app-10.js?v=20261208e"></script>
-<script src="js/app-11.js?v=20261208e"></script>
-<script src="js/app-12.js?v=20261208e"></script>
-<script src="js/app-13.js?v=20261208e"></script>
-<script src="js/app-14.js?v=20261208e"></script>
-<script src="js/app-15.js?v=20261208e"></script>
+<script src="js/marca-laml.js?v=20261208f"></script>
+<script src="js/app-1.js?v=20261208f"></script>
+<script src="js/app-2.js?v=20261208f"></script>
+<script src="js/app-3.js?v=20261208f"></script>
+<script src="js/app-4.js?v=20261208f"></script>
+<script src="js/app-5.js?v=20261208f"></script>
+<script src="js/app-6.js?v=20261208f"></script>
+<script src="js/app-7.js?v=20261208f"></script>
+<script src="js/app-8.js?v=20261208f"></script>
+<script src="js/app-9.js?v=20261208f"></script>
+<script src="js/app-10.js?v=20261208f"></script>
+<script src="js/app-11.js?v=20261208f"></script>
+<script src="js/app-12.js?v=20261208f"></script>
+<script src="js/app-13.js?v=20261208f"></script>
+<script src="js/app-14.js?v=20261208f"></script>
+<script src="js/app-15.js?v=20261208f"></script>
 </body>
 </html>
