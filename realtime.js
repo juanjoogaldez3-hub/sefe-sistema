@@ -132,7 +132,7 @@
     cobros_ruta: {
       arr: () => cobrosRuta,
       map: mapCobroRutaFromDB,
-      vistas: ['cobros', 'panel'],
+      vistas: ['cobros', 'panel', 'despachos', 'cuadre', 'misentregas'],
     },
 
     // ── Bancos ──────────────────────────────────────────────

@@ -2157,21 +2157,46 @@ function renderParadasPanel(){
 window.renderParadasPanel=renderParadasPanel;
 
 // ---- Conciliación de cobros en ruta (3 estados) ----
-function renderConciliacion(){
-  const box=$('#desp-conciliacion');if(!box)return;
-  const pend=cobrosRuta.filter(c=>c.estado!=='procesado');
-  if(!pend.length){box.style.display='none';return;}
-  box.style.display='';
+// Cobros en ruta por conciliar. Desde dic-2026 viven en Cobros → pestaña
+// "Cobros en ruta" (contabilidad los procesa ahí). Logística los recibe en el
+// módulo Cuadre. En Despachos solo queda un aviso con el enlace.
+function _cbRutaPend(){ return (typeof deEmpresa==='function'?deEmpresa(cobrosRuta):cobrosRuta).filter(c=>c.estado!=='procesado'); }
+function _cbRutaBadge(){
+  const b=document.getElementById('cb-tab-ruta'); if(!b)return;
+  const n=_cbRutaPend().filter(c=>c.estado==='recibido').length;
+  b.innerHTML='Cobros en ruta'+(n?` <span class="badge b-warn" style="margin-left:4px">${n}</span>`:'');
+}
+window._cbRutaBadge=_cbRutaBadge;
+function renderConciliacion(destino){
+  // Despachos: solo un aviso que lleva a Cobros.
+  if(!destino||destino==='desp-conciliacion'){
+    const av=$('#desp-conciliacion'); if(!av)return;
+    const pend=_cbRutaPend();
+    if(!pend.length){av.style.display='none';return;}
+    const tot=pend.reduce((s,c)=>s+(Number(c.monto)||0),0), porProc=pend.filter(c=>c.estado==='recibido').length;
+    const verCobros=typeof tienePermiso==='function'&&tienePermiso('cobros');
+    av.style.display='';
+    av.innerHTML=`<div class="panel-body" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px">
+      <span style="font-size:13px">🏦 <b>${pend.length}</b> cobro${pend.length!==1?'s':''} en ruta sin procesar · <b>${money(tot)}</b>${porProc?` · ${porProc} listo${porProc!==1?'s':''} para contabilidad`:''}</span>
+      <span style="flex:1"></span>
+      <button class="btn btn-ghost btn-sm" onclick="go('cuadre')">Recibir en Cuadre</button>
+      ${verCobros?`<button class="btn btn-primary btn-sm" onclick="go('cobros');setCbTab('ruta')">Ver en Cobros →</button>`:''}
+    </div>`;
+    return;
+  }
+  const box=document.getElementById(destino);if(!box)return;
+  const pend=_cbRutaPend();
+  if(!pend.length){box.innerHTML='<div class="panel-head"><h3>🏦 Cobros en ruta</h3></div><div class="empty">No hay cobros en ruta pendientes de procesar.</div>';return;}
   const EST={cobrado:['Por depositar (piloto)','b-muted'],depositado:['Depositado por piloto','b-info'],recibido:['Recibido por logística','b-warn']};
-  const puedeRecibir=canAsignarPiloto()||currentRole==='admin'; // logística
   const puedeProcesar=canRegistrarAbono(); // contabilidad
+  // Primero los listos para procesar.
+  pend.sort((a,b)=>({recibido:0,depositado:1,cobrado:2}[a.estado]??3)-({recibido:0,depositado:1,cobrado:2}[b.estado]??3)||String(b.fecha||'').localeCompare(String(a.fecha||'')));
   const row=c=>{
-    const [en,ec]=EST[c.estado];
+    const [en,ec]=EST[c.estado]||[c.estado,'b-muted'];
     let btn='';
-    if(c.estado==='cobrado')btn='<span style="font-size:11px;color:var(--muted-2)">Piloto debe depositar</span>';
-    else if(c.estado==='depositado'&&puedeRecibir)btn=`<button class="btn btn-primary btn-sm" onclick="recibirCobro(${c.id})">Confirmar recibido</button>`;
+    if(c.estado==='cobrado')btn='<span style="font-size:11px;color:var(--muted-2)">Piloto debe depositar o entregarlo en Cuadre</span>';
     else if(c.estado==='recibido'&&puedeProcesar)btn=`<button class="btn btn-primary btn-sm" onclick="procesarCobro(${c.id})">Procesar abono</button>`;
-    else if(c.estado==='depositado')btn='<span style="font-size:11px;color:var(--muted-2)">Espera logística</span>';
+    else if(c.estado==='depositado')btn='<span style="font-size:11px;color:var(--muted-2)">Espera que logística lo reciba en Cuadre</span>';
     else if(c.estado==='recibido')btn='<span style="font-size:11px;color:var(--muted-2)">Espera contabilidad</span>';
     return `<tr>
       <td style="font-weight:600;font-size:12.5px">${c.docNum}<div style="font-size:10.5px;color:var(--muted)">${c.cliente}</div></td>
@@ -2183,19 +2208,27 @@ function renderConciliacion(){
     </tr>`;
   };
   const totalPend=pend.reduce((s,c)=>s+c.monto,0);
-  box.innerHTML=`<div class="panel-head"><h3>🏦 Cobros en ruta por conciliar</h3><span style="font-size:12px;color:var(--muted)">${pend.length} cobro${pend.length!==1?'s':''} · ${money(totalPend)}</span></div>
-    <div style="padding:11px 18px 0;font-size:11.5px;color:var(--muted)">Flujo: <b>Cobrado</b> (piloto entrega recibo) → <b>Depositado</b> (piloto agrega boleta en su cierre) → <b>Recibido</b> (logística valida boleta + recibo) → <b>Procesado</b> (contabilidad aplica el abono)</div>
+  box.innerHTML=`<div class="panel-head"><h3>🏦 Cobros en ruta por procesar</h3><span style="font-size:12px;color:var(--muted)">${pend.length} cobro${pend.length!==1?'s':''} · ${money(totalPend)}</span></div>
+    <div style="padding:11px 18px 0;font-size:11.5px;color:var(--muted)">Flujo: <b>Cobrado</b> (el piloto entrega recibo) → <b>Depositado</b> (agrega la boleta en su cierre) → <b>Recibido</b> (logística lo recibe en <b>Cuadre</b>) → <b>Procesado</b> (contabilidad aplica el abono aquí)</div>
     <table><thead><tr><th>Documento</th><th>Pago</th><th>Piloto</th><th>Monto</th><th>Estado</th><th>Acción</th></tr></thead><tbody>${pend.map(row).join('')}</tbody></table>`;
 }
 window.renderConciliacion=renderConciliacion;
 
+// Después de recibir/procesar un cobro en ruta: redibujar donde esté la persona.
+function _rerenderCobroRuta(){
+  const v=(document.querySelector('.view.active')||{}).id||'';
+  if(v==='v-cobros'&&typeof renderCobros==='function')renderCobros();
+  else if(v==='v-cuadre'&&typeof renderCuadre==='function')renderCuadre();
+  else if(typeof renderDespachos==='function')renderDespachos();
+}
+window._rerenderCobroRuta=_rerenderCobroRuta;
 // Logística confirma que recibió la boleta + recibo físico
 function recibirCobro(id){
   if(!(canAsignarPiloto()||currentRole==='admin')){toast('Sin permiso','Solo Logística confirma la recepción',true);return;}
   const c=cobrosRuta.find(x=>x.id===id);if(!c||c.estado!=='depositado')return;
   c.estado='recibido';c.recibidoPor=currentUser;c.recibidoFecha=new Date().toISOString();
   logAudit('Cobro en ruta recibido',c.docNum+' · '+c.cliente+' · Boleta '+c.noBoleta+' · '+money(c.monto));
-  renderDespachos();
+  _rerenderCobroRuta();
   toast('✓ Recepción confirmada',c.docNum+' · pasa a contabilidad');
   if(typeof guardarCobroRuta==='function')guardarCobroRuta(c);
 }
@@ -2258,7 +2291,7 @@ function procesarCobro(id){
           categoria:'cobro',origen:'cobro',origenId:d.id,referencia:_ref,fecha:_fecha});
       }
       c.estado='procesado';c.procesadoPor=currentUser;c.procesadoFecha=new Date().toISOString();
-      closeMod();renderDespachos();
+      closeMod();_rerenderCobroRuta();
       logAudit('Cobro en ruta procesado',docNum+' · '+c.cliente+' · '+money(monto)+(exceso>0.001?' (saldo a favor '+money(exceso)+')':'')+' · saldo '+money(arInfo(d).saldo));
       toast(exceso>0.001?'✓ Cobro con saldo a favor':'✓ Abono aplicado',docNum+' · '+(exceso>0.001?'saldo a favor '+money(exceso):'saldo '+money(arInfo(d).saldo)));
       if(typeof guardarCobroRuta==='function')guardarCobroRuta(c);

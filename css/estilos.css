@@ -790,3 +790,4 @@ tr.fila-atrasada>td:first-child{box-shadow:inset 3px 0 0 var(--danger)}
   .pc-card-g b{font-size:12.5px;white-space:nowrap}
   .pc-kpi small{font-size:10px}
 }
+@media(max-width:600px){#cb-tabs{flex-wrap:nowrap;overflow-x:auto}#cb-tabs .ct-tab{padding:9px 9px;font-size:12.5px;white-space:nowrap}}

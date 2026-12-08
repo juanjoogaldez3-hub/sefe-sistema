@@ -688,7 +688,7 @@ window.verCuadreTalonario=function(id){
      </div>
      ${t.asignadoA?`<p style="font-size:13px;margin-bottom:12px">Responsable: <b>${t.asignadoA}</b></p>`:''}
      ${c.totalFaltantes>0?`<div style="margin-bottom:14px"><div style="font-size:12px;font-weight:700;color:#c0392b;margin-bottom:6px">⚠ Recibos sin procesar (${c.totalFaltantes}):</div><div>${c.faltantes.map(chips).join('')}</div><div style="font-size:11.5px;color:var(--muted);margin-top:8px">Hacé clic en un recibo para <b>anularlo</b> (si se dañó o no se usó) y que deje de contar como faltante.</div></div>`:'<div class="note n-ok" style="margin-bottom:14px"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg><span>¡Talonario cuadrado! No hay recibos sin procesar.</span></div>'}
-     ${c.totalEnRuta>0?`<div style="margin-bottom:14px"><div style="font-size:12px;font-weight:700;color:var(--warn);margin-bottom:6px">Cobrados en ruta, por procesar (${c.totalEnRuta}):</div><div>${c.enRuta.map(rutaChip).join('')}</div><div style="font-size:11.5px;color:var(--muted);margin-top:4px">El piloto ya cobró, pero todavía no se aplicó a la factura (sigue pendiente). Se procesa en Despachos → Cobros en ruta por conciliar.</div></div>`:''}
+     ${c.totalEnRuta>0?`<div style="margin-bottom:14px"><div style="font-size:12px;font-weight:700;color:var(--warn);margin-bottom:6px">Cobrados en ruta, por procesar (${c.totalEnRuta}):</div><div>${c.enRuta.map(rutaChip).join('')}</div><div style="font-size:11.5px;color:var(--muted);margin-top:4px">El piloto ya cobró, pero todavía no se aplicó a la factura (sigue pendiente). Se procesa en Cobros → Cobros en ruta.</div></div>`:''}
      ${c.totalAnulados>0?`<div style="margin-bottom:14px"><div style="font-size:12px;font-weight:700;color:#78909C;margin-bottom:6px">Recibos anulados (${c.totalAnulados}):</div><div>${c.anulados.map(anulChip).join('')}</div></div>`:''}
      <div><div style="font-size:12px;font-weight:700;color:#1a7f37;margin-bottom:6px">Recibos procesados (${c.totalUsados}):</div><div style="max-height:160px;overflow-y:auto">${c.usados.length?c.usados.map(okChip).join(''):'<span style="color:var(--muted);font-size:12px">Ninguno todavía</span>'}</div></div>`,
     null);
@@ -824,7 +824,7 @@ window.verAbonoPorRecibo=function(num){
         ${saldo!=null?fila('Saldo de la factura hoy',`<span style="color:${saldo>0.009?'var(--danger)':'#1a7f37'}">${money(saldo)}${saldo>0.009?' · pendiente':' · pagada'}</span>`):''}
       </table>
     </div>
-    <div class="note" style="margin-top:12px;margin-bottom:0"><span>Este recibo <b>todavía no se aplicó a la factura</b>: la factura sigue pendiente hasta que contabilidad procese el cobro en <b>Despachos → Cobros en ruta por conciliar</b>.</span></div>
+    <div class="note" style="margin-top:12px;margin-bottom:0"><span>Este recibo <b>todavía no se aplicó a la factura</b>: la factura sigue pendiente hasta que contabilidad procese el cobro en <b>Cobros → Cobros en ruta</b>.</span></div>
     ${d?`<div style="text-align:right;margin-top:10px"><button class="btn btn-ghost btn-sm" onclick="irAFacturaDesdeRecibo(${d.id})">Ver factura →</button></div>`:''}`;
   }
 

@@ -334,11 +334,16 @@ function renderCobros(){
   // Pestañas: "Por cobrar" (cartera) y "Cobros recibidos" (abonos por recibo)
   const _tabs=$('#cb-tabs');
   if(_tabs)_tabs.querySelectorAll('.ct-tab').forEach(b=>b.classList.toggle('on',b.dataset.t===_cbTab));
-  const _rec=_cbTab==='recibidos';
-  ['#cobros-llamar','#cobros-aging','#cb-cartera-wrap'].forEach(id=>{const e=$(id);if(e&&_rec)e.style.display='none';});
-  const _cw=$('#cb-cartera-wrap'),_rw=$('#cb-recibidos-wrap');
+  const _rec=_cbTab==='recibidos', _ruta=_cbTab==='ruta';
+  ['#cobros-llamar','#cobros-aging','#cb-cartera-wrap'].forEach(id=>{const e=$(id);if(e&&(_rec||_ruta))e.style.display='none';});
+  const _cw=$('#cb-cartera-wrap'),_rw=$('#cb-recibidos-wrap'),_ruw=$('#cb-ruta-wrap'),_kp=$('#cobros-kpis');
   if(_rw)_rw.style.display=_rec?'':'none';
+  if(_ruw)_ruw.style.display=_ruta?'':'none';
+  if(_kp)_kp.style.display=_ruta?'none':'';
+  if(typeof _cbRutaBadge==='function')_cbRutaBadge();
   if(_rec){renderCobrosRecibidos();return;}
+  // Cobros que los pilotos hicieron en ruta: contabilidad los procesa acá.
+  if(_ruta){if(typeof renderConciliacion==='function')renderConciliacion('cb-ruta-wrap');return;}
   if(_cw)_cw.style.display='';
   const _ag=$('#cobros-aging');if(_ag)_ag.style.display='';
   const btnPG=$('#btn-pago-global');
@@ -620,7 +625,7 @@ function _abReciboBuscaTalonario(){
   const anulado=(typeof recibosAnulados!=='undefined'?recibosAnulados:[]).some(r=>r.numero===n);
   const desc=(t.descripcion||('Talón '+t.numeroInicial))+' ('+t.numeroInicial+'–'+t.numeroFinal+')';
   const _ruta=usado&&typeof recibosEnRuta==='function'?recibosEnRuta().get(n):null;
-  if(_ruta) _set('#A8420E','Recibo '+n+' es de un cobro en ruta de '+(_ruta.cliente||'')+' ('+money(_ruta.monto)+') sin procesar: procesalo en Despachos → Cobros en ruta por conciliar.');
+  if(_ruta) _set('#A8420E','Recibo '+n+' es de un cobro en ruta de '+(_ruta.cliente||'')+' ('+money(_ruta.monto)+') sin procesar: procesalo en Cobros → Cobros en ruta.');
   else if(usado) _set('#A8420E','Recibo '+n+' ya fue usado. Elegí otro número. · '+desc);
   else if(anulado) _set('#A8420E','Recibo '+n+' está anulado. Elegí otro número. · '+desc);
   else _set('var(--ok)','Talonario: '+desc+' ✓');
@@ -654,7 +659,7 @@ function openAbono(id){
         const _t=(talonarios||[]).find(x=>x.id===Number($('#ab-talonario')?.value));
         const _n=parseInt(($('#ab-recibo')?.value||'').replace(/\D/g,''),10);
         if(!_t||isNaN(_n)||_n<_t.numeroInicial||_n>_t.numeroFinal){$('#ab-err').style.display='flex';$('#ab-err').querySelector('span').textContent='El No. de recibo debe pertenecer al talonario seleccionado'+(_t?(' ('+_t.numeroInicial+'–'+_t.numeroFinal+')'):'');return;}
-        if(recibosUsados().has(_n)){const _rt=typeof recibosEnRuta==='function'?recibosEnRuta().get(_n):null;$('#ab-err').style.display='flex';$('#ab-err').querySelector('span').textContent=_rt?('El recibo '+_n+' es de un cobro en ruta sin procesar ('+(_rt.cliente||'')+' · '+money(_rt.monto)+'). Procesalo en Despachos → Cobros en ruta por conciliar, para no registrarlo dos veces.'):('Ese recibo ('+_n+') ya fue usado. Elegí el siguiente libre.');return;}
+        if(recibosUsados().has(_n)){const _rt=typeof recibosEnRuta==='function'?recibosEnRuta().get(_n):null;$('#ab-err').style.display='flex';$('#ab-err').querySelector('span').textContent=_rt?('El recibo '+_n+' es de un cobro en ruta sin procesar ('+(_rt.cliente||'')+' · '+money(_rt.monto)+'). Procesalo en Cobros → Cobros en ruta, para no registrarlo dos veces.'):('Ese recibo ('+_n+') ya fue usado. Elegí el siguiente libre.');return;}
       }
       // Interruptor: sin la tabla de saldo a favor (migración no aplicada aún),
       // se mantiene el bloqueo viejo para no crear créditos que no se guardan.
