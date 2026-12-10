@@ -642,7 +642,7 @@ function toggleConsolidado(){
   // Refrescar los selectores de empresa (barra lateral y chip del teléfono)
   // para que reflejen "Las 2 juntas" al instante.
   try{ if(typeof renderSelectorEmpresa==='function')renderSelectorEmpresa(); }catch(e){}
-  const b=document.querySelector('.nav button.active');
+  const b=document.querySelector('.nav button[data-view].active');
   const v=(b&&b.dataset&&b.dataset.view)||(location.hash||'').replace('#','');
   if(v&&typeof go==='function')go(v);
 }
@@ -688,8 +688,8 @@ function cambiarEmpresa(codigo){
   _cerrarBrandMenu();
   renderSelectorEmpresa();
   aplicarMarcaEmpresa();
-  const v=(document.querySelector('.nav button.active')||{}).dataset
-        ? document.querySelector('.nav button.active').dataset.view
+  const v=(document.querySelector('.nav button[data-view].active')||{}).dataset
+        ? document.querySelector('.nav button[data-view].active').dataset.view
         : (location.hash||'').replace('#','');
   if(v && typeof go==='function') go(v);
 }
@@ -1131,7 +1131,7 @@ function go(v,desdeHash){
   // Vista de un módulo apagado (o inexistente): al panel, sin ruido.
   if(v!=='panel' && !vistaDisponible(v)){ v='panel'; desdeHash=false; }
   if(!tienePermiso(v)){toast('No tenés permiso para esta sección','Tu rol es '+(ROLES[currentRole]?.label||currentRole),true);return;}
-  document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===v));
+  document.querySelectorAll('.nav button[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===v));
   document.querySelectorAll('.view').forEach(s=>s.classList.remove('active'));
   const _sec=$('#v-'+v); if(!_sec)return; _sec.classList.add('active');
   const t={plancompras:['Plan de compras','Comprar lo que se vende, con el crédito del proveedor'],evidencias:['Evidencias','Entregas y paradas con su firma, foto y quién recibió'],cuadre:['Cuadre de repartidores','Lo que cada repartidor entrega al final del día'],tiendaweb:['Tienda en línea','Pedidos que entran por la tienda, fotos de productos y accesos de clientes'],panel:['Dashboard','Resumen de operación'],pedido:['Nuevo pedido','Generá el pedido; después lo facturás o convertís'],cotizaciones:['Cotizaciones','Cotizaciones a clientes — se pueden convertir en pedido'],documentos:['Documentos','Pedidos, notas y facturas'],cobros:['Cobros','Cuentas por cobrar de las facturas a crédito'],clientes:['Clientes','Catálogo de clientes'],recordatorios:['Recordatorios','Tareas, seguimientos y notas — tuyas y asignadas'],inventario:['Inventario','Existencias de productos'],reportes:['Reportes','Análisis de ventas'],compras:['Compras','Registro de compras a proveedores'],nuevacompra:['Nueva compra','Registrá la entrada de mercadería'],porpagar:['Por pagar','Cuentas por pagar a proveedores'],bancos:['Bancos','Control de cuentas, entradas y salidas de dinero'],talonarios:['Talonarios','Control de talonarios de recibos y su cuadre'],proveedores:['Proveedores','Catálogo de proveedores'],usuarios:['Usuarios','Usuarios y roles del sistema'],auditoria:['Auditoría','Registro de todas las acciones del sistema'],despachos:['Despachos','Asignación de entregas y rutas'],misentregas:['Mis entregas','Documentos asignados para entregar'],planilla:['Planilla','Empleados y pago de planilla quincenal'],controles:['Controles','Ambientales, baterías y gasolina']};
@@ -1147,7 +1147,7 @@ function go(v,desdeHash){
   // Fijar resumen + filtros + buscador + encabezados (tras renderizar el contenido)
   requestAnimationFrame(()=>setTimeout(()=>{aplicarStickyTop();_tarjetasMovil();},60));
 }
-document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>{go(b.dataset.view);toggleNav(false);});
+document.querySelectorAll('.nav button[data-view]').forEach(b=>b.onclick=()=>{go(b.dataset.view);toggleNav(false);});
 window.go=go;
 
 // Cajón de menú en móvil (☰). En escritorio no hace nada visible.

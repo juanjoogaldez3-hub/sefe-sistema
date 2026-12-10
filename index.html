@@ -112,35 +112,57 @@
     <div class="brand" id="brand-sw" onclick="toggleBrandMenu(event)"><div class="mk">SE</div><div class="brand-txt"><h2>SEFE</h2><span>PEDIDOS &amp; FACTURACIÓN</span></div><svg class="brand-chev" id="brand-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="display:none"><path d="M6 9l6 6 6-6"/></svg></div>
     <div class="brand-menu" id="brand-menu" style="display:none"></div>
     <nav class="nav">
+      <div class="nav-buscar"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="nav-buscar" type="search" placeholder="Buscar módulo…" autocomplete="off" aria-label="Buscar módulo"><kbd>Ctrl K</kbd></div>
+      <div class="nav-grp nav-fav" data-grp="fav" style="display:none"><div class="lbl nav-fav-lbl">⭐ Favoritos</div><div class="nav-items" id="nav-fav-items"></div></div>
       <button class="active" data-view="panel"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span>Dashboard</span></button>
-      <div class="lbl">Operaciones</div>
-      <button data-view="pedido"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9"/><circle cx="19" cy="17" r="2.5"/></svg><span>Nuevo pedido</span></button>
-      <button data-view="cotizaciones"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h4"/></svg><span>Cotizaciones</span></button>
-      <button data-view="documentos"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg><span>Documentos</span></button>
-      <button data-view="clientes"><svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/></svg><span>Clientes</span></button>
-      <button data-view="recordatorios"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span>Recordatorios</span></button>
-      <button data-view="despachos"><svg viewBox="0 0 24 24"><rect x="1" y="3" width="15" height="13"/><path d="M16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg><span>Despachos</span></button>
-      <button data-view="misentregas"><svg viewBox="0 0 24 24"><rect x="1" y="3" width="15" height="13"/><path d="M16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg><span>Mis entregas</span></button>
-      <button data-view="evidencias"><svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>Evidencias</span></button>
-      <button data-view="cuadre"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg><span>Cuadre</span></button>
-      <button data-view="tiendaweb"><svg viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.7 12.4a1 1 0 0 0 1 .8h9.4a1 1 0 0 0 1-.8L21 7H6"/></svg><span>Tienda en línea</span></button>
-      <div class="lbl">Finanzas</div>
-      <button data-view="cobros"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v12M15 9.5a2.5 2.5 0 0 0-2.5-2h-1a2.5 2.5 0 0 0 0 5h1a2.5 2.5 0 0 1 0 5h-1A2.5 2.5 0 0 1 9 14.5"/></svg><span>Cobros</span></button>
-      <button data-view="porpagar"><svg viewBox="0 0 24 24"><path d="M20 12V8H6a2 2 0 0 1 0-4h12v4"/><path d="M4 6v12a2 2 0 0 0 2 2h14v-4"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/></svg><span>Por pagar</span></button>
-      <button data-view="bancos"><svg viewBox="0 0 24 24"><path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3"/></svg><span>Bancos</span></button>
-      <button data-view="talonarios"><svg viewBox="0 0 24 24"><path d="M9 2h6a2 2 0 0 1 2 2v16l-3-2-2 2-2-2-3 2V4a2 2 0 0 1 2-2z"/><path d="M9 7h6M9 11h6"/></svg><span>Talonarios</span></button>
-      <div class="lbl">Bodega</div>
-      <button data-view="inventario"><svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96 12 12.01l8.73-5.05M12 22.08V12"/></svg><span>Inventario</span></button>
-      <button data-view="compras"><svg viewBox="0 0 24 24"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg><span>Compras</span></button>
-      <button data-view="plancompras"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/><circle cx="19" cy="7" r="1.5"/></svg><span>Plan de compras</span></button>
-      <button data-view="proveedores"><svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M7.5 4.27 16.5 9.42"/></svg><span>Proveedores</span></button>
-      <div class="lbl">Análisis</div>
-      <button data-view="reportes"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/></svg><span>Reportes</span></button>
-      <div class="lbl" id="lbl-admin">Administración</div>
-      <button data-view="planilla"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 4v16"/></svg><span>Planilla</span></button>
-      <button data-view="controles"><svg viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg><span>Controles</span></button>
-      <button data-view="usuarios" id="nav-usuarios"><svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Usuarios</span></button>
-      <button data-view="auditoria" id="nav-auditoria"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>Auditoría</span></button>
+      <div class="nav-grp" data-grp="ventas">
+        <button type="button" class="lbl nav-grp-h" onclick="navGrupo('ventas')"><span>Ventas</span><em class="nav-grp-n"></em><svg class="nav-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+        <div class="nav-items">
+          <button data-view="pedido"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9"/><circle cx="19" cy="17" r="2.5"/></svg><span>Nuevo pedido</span></button>
+          <button data-view="cotizaciones"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h4"/></svg><span>Cotizaciones</span></button>
+          <button data-view="documentos"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg><span>Documentos</span></button>
+          <button data-view="clientes"><svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/></svg><span>Clientes</span></button>
+          <button data-view="tiendaweb"><svg viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.7 12.4a1 1 0 0 0 1 .8h9.4a1 1 0 0 0 1-.8L21 7H6"/></svg><span>Tienda en línea</span></button>
+        </div>
+      </div>
+      <div class="nav-grp" data-grp="logistica">
+        <button type="button" class="lbl nav-grp-h" onclick="navGrupo('logistica')"><span>Logística</span><em class="nav-grp-n"></em><svg class="nav-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+        <div class="nav-items">
+          <button data-view="despachos"><svg viewBox="0 0 24 24"><rect x="1" y="3" width="15" height="13"/><path d="M16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg><span>Despachos</span></button>
+          <button data-view="misentregas"><svg viewBox="0 0 24 24"><rect x="1" y="3" width="15" height="13"/><path d="M16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg><span>Mis entregas</span></button>
+          <button data-view="evidencias"><svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>Evidencias</span></button>
+          <button data-view="cuadre"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg><span>Cuadre</span></button>
+        </div>
+      </div>
+      <div class="nav-grp" data-grp="finanzas">
+        <button type="button" class="lbl nav-grp-h" onclick="navGrupo('finanzas')"><span>Finanzas</span><em class="nav-grp-n"></em><svg class="nav-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+        <div class="nav-items">
+          <button data-view="cobros"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v12M15 9.5a2.5 2.5 0 0 0-2.5-2h-1a2.5 2.5 0 0 0 0 5h1a2.5 2.5 0 0 1 0 5h-1A2.5 2.5 0 0 1 9 14.5"/></svg><span>Cobros</span></button>
+          <button data-view="porpagar"><svg viewBox="0 0 24 24"><path d="M20 12V8H6a2 2 0 0 1 0-4h12v4"/><path d="M4 6v12a2 2 0 0 0 2 2h14v-4"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/></svg><span>Por pagar</span></button>
+          <button data-view="bancos"><svg viewBox="0 0 24 24"><path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3"/></svg><span>Bancos</span></button>
+          <button data-view="talonarios"><svg viewBox="0 0 24 24"><path d="M9 2h6a2 2 0 0 1 2 2v16l-3-2-2 2-2-2-3 2V4a2 2 0 0 1 2-2z"/><path d="M9 7h6M9 11h6"/></svg><span>Talonarios</span></button>
+        </div>
+      </div>
+      <div class="nav-grp" data-grp="bodega">
+        <button type="button" class="lbl nav-grp-h" onclick="navGrupo('bodega')"><span>Bodega</span><em class="nav-grp-n"></em><svg class="nav-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+        <div class="nav-items">
+          <button data-view="inventario"><svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96 12 12.01l8.73-5.05M12 22.08V12"/></svg><span>Inventario</span></button>
+          <button data-view="compras"><svg viewBox="0 0 24 24"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg><span>Compras</span></button>
+          <button data-view="plancompras"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/><circle cx="19" cy="7" r="1.5"/></svg><span>Plan de compras</span></button>
+          <button data-view="proveedores"><svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M7.5 4.27 16.5 9.42"/></svg><span>Proveedores</span></button>
+        </div>
+      </div>
+      <div class="nav-grp" data-grp="admin">
+        <button type="button" class="lbl nav-grp-h" onclick="navGrupo('admin')"><span>Administración</span><em class="nav-grp-n"></em><svg class="nav-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+        <div class="nav-items">
+          <button data-view="reportes"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/></svg><span>Reportes</span></button>
+          <button data-view="recordatorios"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span>Recordatorios</span></button>
+          <button data-view="planilla"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 4v16"/></svg><span>Planilla</span></button>
+          <button data-view="controles"><svg viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg><span>Controles</span></button>
+          <button data-view="usuarios" id="nav-usuarios"><svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Usuarios</span></button>
+          <button data-view="auditoria" id="nav-auditoria"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>Auditoría</span></button>
+        </div>
+      </div>
     </nav>
     <div class="sb-foot"><div class="av" id="sb-av">JJ</div><div><div class="nm" id="sb-nm">Juanjo</div><div class="rl" id="sb-rl">Administrador</div><div class="rl" id="sb-ver" title="Versión del sistema. Si dos personas ven cosas distintas, comparen este número." style="font-size:9px;opacity:.55;letter-spacing:.02em"></div></div>
       <button class="btn btn-ghost btn-sm" style="margin-left:auto;padding:6px 9px" title="Cambiar usuario" onclick="logout()"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" style="width:14px;height:14px"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg></button>
@@ -976,6 +998,7 @@
 <script src="js/app-12.js?v=20261210b"></script>
 <script src="js/app-13.js?v=20261210b"></script>
 <script src="js/app-14.js?v=20261210b"></script>
+<script src="js/menu.js?v=20261210b"></script>
 <script src="js/app-15.js?v=20261210b"></script>
 </body>
 </html>
