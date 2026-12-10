@@ -197,6 +197,14 @@
       vistas: ['despachos', 'misentregas', 'panel', 'cuadre', 'evidencias'],
     },
 
+    // ── Despachos: qué panel lleva cada piloto cada día ──────
+    vehiculos_ruta: {
+      arr: () => vehiculosRuta,
+      map: mapVehiculoRutaFromDB,
+      identidad: ['fecha', 'pilotoId'],
+      vistas: ['despachos', 'misentregas', 'panel', 'cuadre', 'controles'],
+    },
+
     // ── Tablas que no viven en un array normal (manejo propio) ──
     //  `propio(evento)` aplica el cambio y devuelve true si hay que redibujar.
     cuadres_ruta: {

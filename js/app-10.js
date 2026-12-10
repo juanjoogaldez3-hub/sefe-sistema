@@ -2039,7 +2039,7 @@ function renderDespachos(){
     const sinA=d.pilotoId==null;
     return `<tr class="desp-grupo" data-grupo-key="pil:${k}"><td colspan="9" style="background:${sinA?'#fdf3d8':'var(--surface-2,#f4f7ef)'};padding:9px 14px;border-top:2px solid var(--line-strong)">
       <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-        <span style="font-weight:800;font-size:13.5px">${sinA?'⏳ Sin asignar':'🚚 '+escHtml(_nomPil(d.pilotoId))}</span>
+        <span style="font-weight:800;font-size:13.5px">${sinA?'⏳ Sin asignar':'🚚 '+escHtml(_nomPil(d.pilotoId))}</span>${sinA?'':_despVehHTML(d.pilotoId,_despVehFecha())}
         <span style="font-size:12px;color:var(--muted)">${g.length} entrega${g.length!==1?'s':''}${nPar?' + '+nPar+' parada'+(nPar!==1?'s':''):''} · ${money(tot)}${enR?' · '+enR+' en ruta':''}${entr?' · '+entr+' entregada'+(entr!==1?'s':''):''}${noE?` · <b style="color:var(--danger)">${noE} no se pudo entregar</b>`:''}${parc?` · <b style="color:#a35a00">${parc} con entrega parcial</b>`:''}</span>
         ${canAsignarPiloto()?`<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
           ${!sinA?`<button class="btn btn-primary btn-sm" onclick="openOrdenRuta(${d.pilotoId})" title="Poner el orden de visita de este piloto (subir/bajar)">↕ Ordenar ruta</button>
@@ -2698,7 +2698,7 @@ function renderMisEntregas(){
       <div class="ent-acts"><button class="btn btn-primary btn-sm" onclick="paradaHecha(${p.id})">✓ Completar</button><button class="btn btn-ghost btn-sm" style="color:var(--danger)" onclick="paradaNoHecha(${p.id})">✕ No se pudo hacer</button></div>
     </div>`;
   };
-  $('#pil-lista').innerHTML=_meBarHTML()+cuadreDeudaAvisoHTML(pid,esPil)+`<div class="panel"><div class="panel-head"><h3>Mi ruta de hoy</h3><div style="display:flex;align-items:center;gap:10px;margin-left:auto"><span style="font-size:12px;color:var(--muted)">${combinada.length} parada${combinada.length!==1?'s':''} · ordenadas por ruta</span>${nNav?`<button class="btn btn-primary btn-sm" onclick="abrirRutaMisEntregas()" title="Abrir toda la ruta en Google Maps para navegar">🗺️ Navegar mi ruta</button>`:''}<button class="btn btn-ghost btn-sm" onclick="openCobroRutaManual({piloto:currentUser})" title="Un cliente te pagó una factura que no venía en tu ruta (por ejemplo una anterior)">💵 Cobré otra factura</button></div></div><div class="panel-body" style="display:flex;flex-direction:column;gap:11px">`+
+  $('#pil-lista').innerHTML=_meBarHTML()+cuadreDeudaAvisoHTML(pid,esPil)+`<div class="panel"><div class="panel-head"><h3>Mi ruta de hoy${vehiculoDe(pid)?` <span class="badge b-info" style="font-size:11px;vertical-align:middle">🚐 ${escHtml(vehiculoDe(pid))}</span>`:''}</h3><div style="display:flex;align-items:center;gap:10px;margin-left:auto"><span style="font-size:12px;color:var(--muted)">${combinada.length} parada${combinada.length!==1?'s':''} · ordenadas por ruta</span>${nNav?`<button class="btn btn-primary btn-sm" onclick="abrirRutaMisEntregas()" title="Abrir toda la ruta en Google Maps para navegar">🗺️ Navegar mi ruta</button>`:''}<button class="btn btn-ghost btn-sm" onclick="openCobroRutaManual({piloto:currentUser})" title="Un cliente te pagó una factura que no venía en tu ruta (por ejemplo una anterior)">💵 Cobré otra factura</button></div></div><div class="panel-body" style="display:flex;flex-direction:column;gap:11px">`+
     combinada.map(it=>{
       if(it.tipo==='p')return paradaCard(it.p);
       const d=it.d;
@@ -3198,6 +3198,7 @@ function renderPanelPiloto(){
     <div class="resumen-dia pp-hero">
       <div class="rd-hi">${saludo}, ${escHtml(String(currentUser||'').split(' ')[0])} 👋</div>
       <div class="rd-fecha">${escHtml(fechaLarga.charAt(0).toUpperCase()+fechaLarga.slice(1))} · tu ruta de hoy</div>
+      ${vehiculoDe(pid)?`<div class="pp-veh">🚐 Hoy llevas el panel <b>${escHtml(vehiculoDe(pid))}</b></div>`:''}
       <div class="pp-prog"><div class="pp-prog-txt"><b>${listas}</b> de ${total} listas${total&&listas===total?' · ¡terminaste! 🎉':''}</div><div class="pp-prog-bar"><span style="width:${pct}%"></span></div></div>
       <div class="rd-grid">
         <div class="rd-item"><div class="rd-lbl">Por cargar</div><div class="rd-val">${porCargar}</div><div class="rd-sub">en bodega</div></div>
@@ -3372,7 +3373,7 @@ async function renderCuadre(){
         <div style="flex:1;min-width:0"><div class="cq-t">${escHtml(x.titulo)}</div><div class="cq-s">${escHtml(x.sub||'')}${x.estado?' · <b>'+escHtml(x.estado)+'</b>':''}${x.atraso?` · <b style="color:var(--danger)">⚠ atrasado, ${_haceDias(x.atraso)}</b>`:''}</div></div>
         ${x.monto?`<b class="num">${money(x.monto)}</b>`:''}${x.grupo==='contrasena'&&x.docId?_cqRecContraBtn(x.docId):''}${(!x.recibido&&typeof openRecordatorio==='function')?`<button type="button" class="btn btn-ghost btn-sm cq-rec" title="Crear un recordatorio de esto (lo que quedó pendiente)" onclick="event.preventDefault();event.stopPropagation();_cuadreRecordatorio('${sel.id}','${x.key}')">📌</button>`:''}</label>`).join('')}</div>`;}).join('');
     const pend=its.filter(x=>!x.recibido).length;
-    detalle=`<div class="panel-head"><h3>${escHtml(sel.nombre)} · ${fdate(dia+'T12:00:00')}</h3><span style="font-size:12px;color:var(--muted)">${its.length} cosa${its.length!==1?'s':''} · cobrado ${money(totCob)}</span></div>
+    detalle=`<div class="panel-head"><h3>${escHtml(sel.nombre)} · ${fdate(dia+'T12:00:00')}${vehiculoDe(sel.id,dia)?` <span class="badge b-info" style="font-size:11px;vertical-align:middle">🚐 ${escHtml(vehiculoDe(sel.id,dia))}</span>`:''}</h3><span style="font-size:12px;color:var(--muted)">${its.length} cosa${its.length!==1?'s':''} · cobrado ${money(totCob)}</span></div>
       <div class="panel-body">
         ${cerr?`<div class="note n-ok" style="margin:0 0 12px"><span>✓ Cuadre cerrado por <b>${escHtml(cerr.cerrado_por||'')}</b> el ${escHtml(fdatehora(cerr.cerrado_el))}${cerr.efectivo_contado!=null?` · efectivo contado ${money(cerr.efectivo_contado)}`:''}${Number(cerr.diferencia)?` · <b style="color:var(--danger)">${Number(cerr.diferencia)>0?'sobraron':'faltaron'} ${money(Math.abs(cerr.diferencia))}</b>`:' · cuadró'}${cerr.nota?' · '+escHtml(cerr.nota):''}${(()=>{const ra=(cerr.resumen&&Array.isArray(cerr.resumen.reaperturas))?cerr.resumen.reaperturas:[];if(!ra.length)return '';const u=ra[ra.length-1];return `<br><span style="font-size:12px">↺ Se reabrió ${ra.length===1?'1 vez':ra.length+' veces'} · la última, ${escHtml(u.por||'')}: ${escHtml(u.motivo||'')}${u.antes&&Number(u.antes.diferencia)?` (antes ${Number(u.antes.diferencia)>0?'sobraban':'faltaban'} ${money(Math.abs(u.antes.diferencia))})`:''}</span>`;})()}</span></div>`:''}
         ${cerr&&puede?`<div style="margin:-4px 0 12px"><button class="btn btn-ghost btn-sm" onclick="reabrirCuadre('${sel.id}')" title="Volver a abrir el cuadre para corregir lo marcado o el efectivo contado">↺ Reabrir cuadre</button></div>`:''}
@@ -3560,3 +3561,67 @@ function reabrirCuadre(pid){
   const sv=document.getElementById('m-save'); if(sv)sv.textContent='↺ Reabrir';
 }
 window.reabrirCuadre=reabrirCuadre;
+
+
+// =====================================================================
+//  PANEL (VEHÍCULO) DE CADA PILOTO POR DÍA  (tabla vehiculos_ruta)
+//  Logística lo elige en Despachos (encabezado de cada piloto). Lo ve el
+//  piloto en su inicio y en Mis entregas, sale en el Cuadre y Gasolina lo
+//  propone al registrar una carga.
+// =====================================================================
+const _vehKey=v=>String(v||'').toUpperCase().replace(/[\s\-_.]/g,'');
+function vehiculoDe(pid,fecha){
+  if(pid==null)return '';
+  const f=fecha||fechaHoyGT();
+  const r=(typeof vehiculosRuta!=='undefined'?vehiculosRuta:[]).find(x=>String(x.pilotoId)===String(pid)&&x.fecha===f);
+  return r?r.vehiculo:'';
+}
+window.vehiculoDe=vehiculoDe;
+// Placas conocidas: las usadas en paneles y en Gasolina (sin repetir aunque
+// estén escritas con o sin guion/espacio), las más usadas primero.
+function vehiculosConocidos(){
+  const cnt={},nom={};
+  const add=v=>{const k=_vehKey(v);if(!k)return;cnt[k]=(cnt[k]||0)+1;if(!nom[k])nom[k]=String(v).trim().toUpperCase();};
+  (typeof vehiculosRuta!=='undefined'?vehiculosRuta:[]).forEach(x=>add(x.vehiculo));
+  (typeof gasolina!=='undefined'?gasolina:[]).forEach(x=>add(x.vehiculo));
+  return Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]).map(k=>nom[k]);
+}
+window.vehiculosConocidos=vehiculosConocidos;
+// Selector del encabezado de cada piloto en Despachos.
+function _despVehHTML(pid,fecha){
+  const actual=vehiculoDe(pid,fecha);
+  if(!canAsignarPiloto())return actual?`<span class="desp-veh">🚐 ${escHtml(actual)}</span>`:'';
+  const lista=vehiculosConocidos();
+  if(actual&&!lista.some(v=>_vehKey(v)===_vehKey(actual)))lista.unshift(actual);
+  const opts=lista.map(v=>`<option value="${escHtml(v)}"${_vehKey(v)===_vehKey(actual)?' selected':''}>${escHtml(v)}</option>`).join('');
+  return `<label class="desp-veh${actual?'':' sin'}" title="Qué panel lleva este piloto ${fecha===fechaHoyGT()?'hoy':'el '+fdate(fecha+'T12:00:00')}">🚐 <select onchange="_despSetVeh(${pid},'${fecha}',this)"><option value="">${actual?'— Quitar panel —':'Panel…'}</option>${opts}<option value="__otro">Otro…</option></select></label>`;
+}
+// Día al que aplica el panel en Despachos: el día elegido o, si no, hoy.
+function _despVehFecha(){
+  const v=($('#desp-fecha')||{}).value;
+  if(v==='dia')return ($('#desp-fecha-dia')||{}).value||fechaHoyGT();
+  if(v==='manana'){const d=new Date(fechaHoyGT()+'T12:00:00');d.setDate(d.getDate()+1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+  return fechaHoyGT();
+}
+async function _despSetVeh(pid,fecha,sel){
+  let v=sel.value;
+  if(v==='__otro'){
+    v=((window.prompt&&window.prompt('Placa o nombre del panel:'))||'').trim().toUpperCase();
+    if(!v){renderDespachos();return;}
+    const igual=vehiculosConocidos().find(x=>_vehKey(x)===_vehKey(v)); if(igual)v=igual;
+  }
+  const nom=(()=>{const p=(pilotos||[]).find(x=>String(x.id)===String(pid));return (p&&p.nombre)||_nombreRepartidor(pid)||'piloto';})();
+  // Otro piloto ya tiene ese panel ese día: avisar (puede ser a propósito, ej. dos en el mismo carro).
+  if(v){const otro=(vehiculosRuta||[]).find(x=>x.fecha===fecha&&String(x.pilotoId)!==String(pid)&&_vehKey(x.vehiculo)===_vehKey(v));
+    if(otro){const n2=((pilotos||[]).find(x=>String(x.id)===String(otro.pilotoId))||{}).nombre||'otro piloto';
+      if(!confirm('El panel '+v+' ya está asignado a '+n2+' ese día. ¿Asignarlo también a '+nom+'?')){renderDespachos();return;}}}
+  sel.disabled=true;
+  const r=await guardarVehiculoRuta(fecha,pid,v,currentUser);
+  if(r===null||r===false){toast('No se pudo guardar el panel','Revisá tu conexión e intentá de nuevo',true);renderDespachos();return;}
+  vehiculosRuta=(vehiculosRuta||[]).filter(x=>!(String(x.pilotoId)===String(pid)&&x.fecha===fecha));
+  if(v&&r&&r.id)vehiculosRuta.push(r);
+  logAudit(v?'Panel asignado':'Panel quitado',nom+' · '+fdate(fecha+'T12:00:00')+(v?' · '+v:''));
+  toast(v?'🚐 Panel asignado':'Panel quitado',nom+(v?' lleva '+v:''));
+  renderDespachos();
+}
+window._despSetVeh=_despSetVeh;

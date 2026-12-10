@@ -512,6 +512,7 @@ let vendN=1;
 //  estado:'depositado'|'recibido'|'procesado', recibidoPor, recibidoFecha, procesadoPor, procesadoFecha}
 let cobrosRuta=[];
 let paradasRuta=[]; // paradas manuales de ruta (banco, recolección, etc.)
+let vehiculosRuta=[]; // qué panel (vehículo) lleva cada piloto cada día
 let cobroRutaN=1;
 
 // ---- Usuarios y roles ----

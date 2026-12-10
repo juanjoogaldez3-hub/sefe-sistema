@@ -827,12 +827,23 @@ function renderGasolina(){
 }
 window.renderGasolina=renderGasolina;
 
+// Al elegir piloto/fecha en una carga NUEVA, si la placa está vacía (o la
+// puso el sistema), se propone el panel que ese piloto lleva ese día.
+function _gasVehSugerido(){
+  const inp=document.getElementById('gas-veh'), pil=document.getElementById('gas-pil');
+  if(!inp||!pil||typeof vehiculoDe!=='function')return;
+  if(inp.value.trim()&&inp.dataset.auto!=='1')return; // la escribió la persona: no se pisa
+  const v=vehiculoDe(pil.value,(document.getElementById('gas-fecha')||{}).value||undefined);
+  if(v){inp.value=v;inp.dataset.auto='1';}else if(inp.dataset.auto==='1'){inp.value='';}
+}
+window._gasVehSugerido=_gasVehSugerido;
 function openGasolina(id){
   const g=id?gasolina.find(x=>String(x.id)===String(id)):null;
+  if(!g)setTimeout(()=>{try{_gasVehSugerido();}catch(e){}},0);
   const hoy=(typeof fechaHoyGT==='function')?fechaHoyGT():'';
   openMod(g?'Editar carga de combustible':'Nueva carga de combustible',
-    `<div class="row"><div><label>Piloto</label><select id="gas-pil" onchange="agregarPilotoEnSelect('gas-pil')">${_optPilotosMas(g&&g.pilotoId)}</select></div><div><label>Vehículo <span style="font-weight:400;color:var(--muted-2)">(placa / opcional)</span></label><input id="gas-veh" value="${g?escHtml(g.vehiculo||''):''}" placeholder="Ej. P-123ABC"></div></div>
-     <div class="row"><div><label>Fecha</label><input id="gas-fecha" type="date" value="${g&&g.fecha?String(g.fecha).slice(0,10):hoy}"></div><div><label>Kilometraje del tablero <span style="font-weight:400;color:var(--muted-2)">(odómetro total)</span></label><input id="gas-km" type="number" step="1" value="${g&&g.kilometraje!=null?g.kilometraje:''}" placeholder="Ej. 251726 (lo que marca el tablero)"></div></div>
+    `<div class="row"><div><label>Piloto</label><select id="gas-pil" onchange="agregarPilotoEnSelect('gas-pil');_gasVehSugerido()">${_optPilotosMas(g&&g.pilotoId)}</select></div><div><label>Vehículo <span style="font-weight:400;color:var(--muted-2)">(placa / opcional)</span></label><input id="gas-veh" value="${g?escHtml(g.vehiculo||''):''}" placeholder="Ej. P-123ABC"></div></div>
+     <div class="row"><div><label>Fecha</label><input id="gas-fecha" type="date" value="${g&&g.fecha?String(g.fecha).slice(0,10):hoy}" onchange="_gasVehSugerido()"></div><div><label>Kilometraje del tablero <span style="font-weight:400;color:var(--muted-2)">(odómetro total)</span></label><input id="gas-km" type="number" step="1" value="${g&&g.kilometraje!=null?g.kilometraje:''}" placeholder="Ej. 251726 (lo que marca el tablero)"></div></div>
      <div class="row"><div><label>Galones</label><input id="gas-gal" type="number" step="0.01" value="${g?(Number(g.galones)||''):''}" placeholder="0.00"></div><div><label>Monto (Q)</label><input id="gas-monto" type="number" step="0.01" value="${g?(Number(g.monto)||''):''}" placeholder="0.00"></div></div>
      <div class="row"><div><label>Nota</label><input id="gas-nota" value="${g?escHtml(g.nota||''):''}"></div><div>${(typeof haymultiempresa==='function'&&haymultiempresa())?`<label>Empresa <span style="font-weight:400;color:var(--muted-2)">(quién la pagó)</span></label><select id="gas-emp">${(empresas||[]).filter(e=>e.activo).map(e=>`<option value="${e.codigo}"${String((g&&g.empresa)||empresaParaNuevo())===e.codigo?' selected':''}>${escHtml(e.nombre)}</option>`).join('')}</select>`:''}</div></div>
      ${g?`<div style="margin-top:4px"><button class="btn btn-ghost btn-sm" style="color:var(--danger)" onclick="_gasBorrar(${g.id})">Eliminar carga</button></div>`:''}

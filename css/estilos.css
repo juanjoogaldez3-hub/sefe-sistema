@@ -882,3 +882,10 @@ tr.fila-atrasada>td:first-child{box-shadow:inset 3px 0 0 var(--danger)}
 @media(max-width:600px){.me-bar select,.me-bar input[type=date]{max-width:none;flex:1;min-width:140px}}
 .cq-item .cq-rec{padding:3px 7px;margin-left:6px;flex:none;font-size:13px;line-height:1}
 .ent-lista .ent-card.ent-hecha{opacity:1}
+
+/* Panel (vehículo) del piloto en Despachos */
+.desp-veh{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;color:var(--ink);background:var(--surface);border:1px solid var(--line-strong);border-radius:8px;padding:2px 4px 2px 8px;margin:0;cursor:pointer}
+.desp-veh select{border:none;background:transparent;font-size:12px;font-weight:700;padding:3px 2px;width:auto;max-width:150px;min-height:0;cursor:pointer}
+.desp-veh.sin{border-style:dashed;color:var(--muted)}
+.desp-veh.sin select{font-weight:500;color:var(--muted)}
+.pp-veh{margin:6px 0 2px;font-size:13px;opacity:.95}

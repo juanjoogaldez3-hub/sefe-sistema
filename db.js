@@ -76,7 +76,7 @@ async function cargarTodo() {
     const [
       rClientes, rProductos, rVendedores, rPilotos, rProveedores,
       rDocumentos, rAbonos, rCobrosRuta, rCompras, rPagos, rRoles, rUsuarios, rAudit, rDashboard, rTalonarios, rRecAnul,
-      rCuentasBanco, rMovBanco, rConc, rEmpleados, rPlanillas, rAmb, rBatTipos, rBatCambios, rBatEntregas, rGas, rRecEsp, rParadas, rAjustes
+      rCuentasBanco, rMovBanco, rConc, rEmpleados, rPlanillas, rAmb, rBatTipos, rBatCambios, rBatEntregas, rGas, rRecEsp, rParadas, rAjustes, rVehRuta
     ] = await Promise.all([
       fetchAll('clientes','id'),
       fetchAll('productos','id'),
@@ -116,6 +116,8 @@ async function cargarTodo() {
       sb.from('paradas_ruta').select('*').order('id'),
       // Ajustes generales (clave/valor; meta de ventas, etc.; tolera tabla ausente).
       sb.from('ajustes').select('*'),
+      // Qué panel lleva cada piloto cada día (últimos 120 días; tolera tabla ausente).
+      sb.from('vehiculos_ruta').select('*').gte('fecha',new Date(Date.now()-120*86400000).toISOString().slice(0,10)).order('fecha'),
     ]);
 
     // Mapear de snake_case (base) a camelCase (app)
@@ -127,6 +129,7 @@ async function cargarTodo() {
     documentos = (rDocumentos.data||[]).map(d=>mapDocumentoFromDB(d, rAbonos.data||[]));
     cobrosRuta = (rCobrosRuta.data||[]).map(mapCobroRutaFromDB);
     paradasRuta = (rParadas&&rParadas.data||[]).map(mapParadaRutaFromDB);
+    if(typeof vehiculosRuta!=='undefined') vehiculosRuta = ((rVehRuta&&rVehRuta.data)||[]).map(mapVehiculoRutaFromDB);
     if(typeof ajustes!=='undefined'){ ajustes={}; ((rAjustes&&rAjustes.data)||[]).forEach(a=>{ let v=a.valor; if(typeof v==='string'){try{v=JSON.parse(v);}catch(e){}} ajustes[a.clave]=v; }); }
     compras = (rCompras.data||[]).map(c=>mapCompraFromDB(c, rPagos.data||[]));
     usuarios = (rUsuarios.data||[]).map(mapUsuarioFromDB);
@@ -343,6 +346,28 @@ function mapDocumentoFromDB(d, todosAbonos){
     creada:d.creada, empresa:d.empresa||'SEFE', abonos
   };
 }
+// Panel (vehículo) que lleva un piloto un día (tabla vehiculos_ruta).
+function mapVehiculoRutaFromDB(v){
+  return { id:v.id, fecha:String(v.fecha||'').slice(0,10), pilotoId:v.piloto_id, vehiculo:v.vehiculo||'',
+    asignadoPor:v.asignado_por||'', asignadoEl:v.asignado_el||null };
+}
+if(typeof window!=='undefined')window.mapVehiculoRutaFromDB=mapVehiculoRutaFromDB;
+// Guarda (o quita, si vehiculo viene vacío) el panel de un piloto en un día.
+// Una fila por piloto y día: se reemplaza. Devuelve la fila mapeada o null.
+async function guardarVehiculoRuta(fecha,pilotoId,vehiculo,por){
+  try{
+    if(!vehiculo){
+      const {error}=await sb.from('vehiculos_ruta').delete().eq('fecha',fecha).eq('piloto_id',pilotoId);
+      if(error){console.error('No se pudo quitar el panel:',error);return false;}
+      return true;
+    }
+    const row={fecha,piloto_id:pilotoId,vehiculo,asignado_por:por||null,asignado_el:new Date().toISOString()};
+    const {data,error}=await sb.from('vehiculos_ruta').upsert(row,{onConflict:'piloto_id,fecha'}).select().single();
+    if(error){console.error('No se pudo guardar el panel:',error);return null;}
+    return mapVehiculoRutaFromDB(data);
+  }catch(e){console.error('No se pudo guardar el panel:',e);return null;}
+}
+if(typeof window!=='undefined')window.guardarVehiculoRuta=guardarVehiculoRuta;
 function mapCobroRutaFromDB(c){
   return {
     id:c.id, docId:c.documento_id, docNum:c.doc_num, cliente:c.cliente,
