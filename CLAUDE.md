@@ -173,6 +173,16 @@ no existe no rompe nada) y encender la función con el SQL después.
   Todavía usan Google (fuera de rutas): el buscador de direcciones del
   formulario de cliente (Places) y los mapas de la ficha del cliente.
 
+- **WhatsApp con PDF desde la compu (pendiente, 10-12-2026)**: hoy el botón
+  WhatsApp de Documentos (`compartirWhatsApp`, `js/app-3.js`) en la compu abre
+  el chat con el texto y DESCARGA el PDF aparte (WhatsApp no deja adjuntar por
+  enlace). Plan acordado: subir el PDF a Storage y mandar un enlace legible +
+  código al azar (ej. `…/#Factura-3268037504-Hacienda-Bonanza-k7x2m9`) a una
+  página simple con logo y botón "Descargar PDF". Falta que Juanjo elija el
+  DOMINIO: **no quiere `se-fe.com`**; puede ser otro dominio suyo (ej.
+  `solucionesefectivasgt.com`) o uno nuevo, con un subdominio por CNAME.
+  Necesita migración (bucket + políticas) con su OK.
+
 ## Idioma
 
 Todo en español (Guatemala): comentarios de código, mensajes de commit,
