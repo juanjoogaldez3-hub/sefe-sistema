@@ -560,12 +560,13 @@ let _compFoto=null; // dataURL temporal de la foto cargada
 function compFotoHTML(){
   return `<div id="comp-foto-wrap" style="margin-bottom:13px">
     <label>Foto del comprobante <span style="font-weight:400;color:var(--muted-2)">(opcional)</span></label>
-    <input type="file" id="comp-file" accept="image/*" capture="environment" style="display:none" onchange="cargarCompFoto(this)">
+    <input type="file" id="comp-file" accept="image/*" style="display:none" onchange="cargarCompFoto(this)">
     <div id="comp-zone">
-      <div class="comp-drop" onclick="document.getElementById('comp-file').click()">
+      <div class="comp-drop" onclick="_fotoElegir('comp-file',true)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
-        <div class="comp-drop-txt">Tomar foto o subir imagen del recibo / boleta</div>
+        <div class="comp-drop-txt">📷 Tomar foto del recibo / boleta</div>
       </div>
+      <button type="button" class="btn btn-ghost btn-sm" style="margin-top:6px" onclick="_fotoElegir('comp-file',false)">🖼 Elegir de galería</button>
     </div>
   </div>`;
 }
@@ -582,9 +583,9 @@ window.cargarCompFoto=cargarCompFoto;
 function quitarCompFoto(){
   _compFoto=null;
   const z=$('#comp-zone');
-  if(z)z.innerHTML=`<div class="comp-drop" onclick="document.getElementById('comp-file').click()">
+  if(z)z.innerHTML=`<div class="comp-drop" onclick="_fotoElegir('comp-file',true)">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
-    <div class="comp-drop-txt">Tomar foto o subir imagen del recibo / boleta</div></div>`;
+    <div class="comp-drop-txt">📷 Tomar foto del recibo / boleta</div></div><button type="button" class="btn btn-ghost btn-sm" style="margin-top:6px" onclick="_fotoElegir('comp-file',false)">🖼 Elegir de galería</button>`;
 }
 window.quitarCompFoto=quitarCompFoto;
 function verComprobante(tipo,id,idx){

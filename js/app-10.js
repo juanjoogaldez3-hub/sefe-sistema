@@ -1675,8 +1675,8 @@ function paradaHecha(id){
     <div class="firma-wrap"><canvas id="firma-canvas" class="firma-canvas"></canvas>
       <div class="firma-foot"><span>Firmá con el dedo o el mouse</span><button class="btn btn-ghost btn-sm" type="button" onclick="limpiarFirma()">Borrar</button></div></div>
     <label style="margin-top:10px">Foto <span style="font-weight:400;color:var(--muted-2)">(opcional: lo recogido, lo instalado, la boleta… se guarda 30 días)</span></label>
-    <input type="file" id="ent-foto-file" accept="image/*" capture="environment" style="display:none" onchange="cargarFotoEntrega(this)">
-    <div id="ent-foto-zone" style="margin-bottom:6px"><button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('ent-foto-file').click()">📷 Tomar foto</button></div>
+    <input type="file" id="ent-foto-file" accept="image/*" style="display:none" onchange="cargarFotoEntrega(this)">
+    <div id="ent-foto-zone" style="margin-bottom:6px"><button type="button" class="btn btn-ghost btn-sm" onclick="_fotoElegir('ent-foto-file',true)">📷 Tomar foto</button> <button type="button" class="btn btn-ghost btn-sm" onclick="_fotoElegir('ent-foto-file',false)">🖼 Elegir de galería</button></div>
     <div class="note n-danger" id="ph-err" style="display:none;margin:10px 0 0"><span></span></div>`,
     ()=>confirmarParadaHecha(id));
   const sv=document.getElementById('m-save'); if(sv)sv.textContent='✓ Completar';
@@ -2624,9 +2624,17 @@ function renderMisEntregas(){
     $('#pil-lista').innerHTML=`<div class="panel"><div class="panel-body"><div class="empty">Elegí un piloto arriba para ver su ruta del día.</div></div></div>`;
     return;
   }
+  // Ver las entregas de OTRO día (historial): sólo lectura.
+  if(_meDia){
+    if(document.getElementById('pil-mapa-wrap'))document.getElementById('pil-mapa-wrap').innerHTML='';
+    const h=_meHistorial(pid);
+    $('#pil-kpis').innerHTML='';
+    $('#pil-lista').innerHTML=_meBarHTML()+h;
+    return;
+  }
   // Lo pendiente + lo entregado HOY. Las entregadas de días anteriores ya no
   // se listan: con todas las facturas yendo a despacho, la ruta se llenaría
-  // de tarjetas viejas en pocos días.
+  // de tarjetas viejas en pocos días (se ven con "Entregas de otro día").
   const _hoyME=fechaHoyGT();
   // Lo programado para otro día no aparece hasta que llegue su día (lo
   // atrasado sí, marcado en rojo, para que no se pierda).
@@ -2658,7 +2666,7 @@ function renderMisEntregas(){
   const tipoCorto={cambiaria:'Factura',envio:'Nota de envío',prestamo:'Nota de préstamo'};
   if(!mias.length&&!misParadas.length){
     // Aunque no queden entregas, el corte del día sigue: ahí se anota la boleta.
-    $('#pil-lista').innerHTML=cuadreDeudaAvisoHTML(pid,esPil)+`<div class="panel"><div class="panel-body"><div class="empty">${esPil?'No tenés entregas asignadas en este momento.':'Este piloto no tiene entregas asignadas.'}</div></div></div>`+corteCajaHTML(mias,pid,esPil);
+    $('#pil-lista').innerHTML=_meBarHTML()+cuadreDeudaAvisoHTML(pid,esPil)+`<div class="panel"><div class="panel-body"><div class="empty">${esPil?'No tenés entregas asignadas en este momento.':'Este piloto no tiene entregas asignadas.'}</div></div></div>`+corteCajaHTML(mias,pid,esPil);
     return;
   }
   // Lista unificada: entregas + paradas manuales, ordenadas por nº de ruta.
@@ -2690,7 +2698,7 @@ function renderMisEntregas(){
       <div class="ent-acts"><button class="btn btn-primary btn-sm" onclick="paradaHecha(${p.id})">✓ Completar</button><button class="btn btn-ghost btn-sm" style="color:var(--danger)" onclick="paradaNoHecha(${p.id})">✕ No se pudo hacer</button></div>
     </div>`;
   };
-  $('#pil-lista').innerHTML=cuadreDeudaAvisoHTML(pid,esPil)+`<div class="panel"><div class="panel-head"><h3>Mi ruta de hoy</h3><div style="display:flex;align-items:center;gap:10px;margin-left:auto"><span style="font-size:12px;color:var(--muted)">${combinada.length} parada${combinada.length!==1?'s':''} · ordenadas por ruta</span>${nNav?`<button class="btn btn-primary btn-sm" onclick="abrirRutaMisEntregas()" title="Abrir toda la ruta en Google Maps para navegar">🗺️ Navegar mi ruta</button>`:''}<button class="btn btn-ghost btn-sm" onclick="openCobroRutaManual({piloto:currentUser})" title="Un cliente te pagó una factura que no venía en tu ruta (por ejemplo una anterior)">💵 Cobré otra factura</button></div></div><div class="panel-body" style="display:flex;flex-direction:column;gap:11px">`+
+  $('#pil-lista').innerHTML=_meBarHTML()+cuadreDeudaAvisoHTML(pid,esPil)+`<div class="panel"><div class="panel-head"><h3>Mi ruta de hoy</h3><div style="display:flex;align-items:center;gap:10px;margin-left:auto"><span style="font-size:12px;color:var(--muted)">${combinada.length} parada${combinada.length!==1?'s':''} · ordenadas por ruta</span>${nNav?`<button class="btn btn-primary btn-sm" onclick="abrirRutaMisEntregas()" title="Abrir toda la ruta en Google Maps para navegar">🗺️ Navegar mi ruta</button>`:''}<button class="btn btn-ghost btn-sm" onclick="openCobroRutaManual({piloto:currentUser})" title="Un cliente te pagó una factura que no venía en tu ruta (por ejemplo una anterior)">💵 Cobré otra factura</button></div></div><div class="panel-body" style="display:flex;flex-direction:column;gap:11px">`+
     combinada.map(it=>{
       if(it.tipo==='p')return paradaCard(it.p);
       const d=it.d;
@@ -2731,10 +2739,59 @@ function renderMisEntregas(){
         ${tel?`<div class="ent-linea"><a href="tel:${tel}" style="color:var(--blue);text-decoration:none;font-size:13px">☎ ${tel}</a></div>`:''}
         <div class="ent-items">${escHtml(items)}</div>
         ${cli&&(cli.lat==null||cli.lng==null)&&est!=='entregado'?`<div class="ent-ubic"><button class="btn btn-ghost btn-sm" onclick="_entGuardarUbic(${cli.id})" title="Estando en el cliente, guarda tu ubicación GPS como la del cliente">📍 Guardar ubicación del cliente</button><span>sin ubicación en el mapa</span></div>`:''}
-        <div class="ent-acts">${btn}<button class="btn btn-ghost btn-sm" onclick="verDoc(${d.id})">Ver doc</button></div>
+        <div class="ent-acts">${btn}<button class="btn btn-ghost btn-sm" onclick="verDoc(${d.id})">Ver doc</button><button class="btn btn-ghost btn-sm" style="color:#128C7E" onclick="_meCompartir(${d.id})" title="Mandar el documento por WhatsApp">📤 Compartir</button></div>
       </div>`;
     }).join('')+`</div></div>`+corteCajaHTML(mias,pid,esPil);
 }
+// ── Mis entregas: ver otro día (historial) y compartir el documento ──
+let _meDia=null; // null = la ruta de hoy; 'AAAA-MM-DD' = lo entregado ese día
+function _meBarHTML(){
+  const hoy=fechaHoyGT();
+  return `<div class="me-bar"><span>Ver:</span>
+    <select onchange="_meModo(this.value)"><option value="">🚚 Mi ruta de hoy</option><option value="dia"${_meDia?' selected':''}>📅 Entregas de otro día…</option></select>
+    ${_meDia?`<input type="date" max="${hoy}" value="${_meDia}" onchange="_meDia=this.value||null;renderMisEntregas()">`:''}</div>`;
+}
+window._meModo=function(v){
+  if(v==='dia'){const d=new Date(fechaHoyGT()+'T12:00:00');d.setDate(d.getDate()-1);_meDia=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+  else _meDia=null;
+  renderMisEntregas();
+};
+// Lo que este repartidor entregó / completó ese día (sólo lectura).
+function _meHistorial(pid){
+  const dia=_meDia;
+  const docNum=d=>d.serie?d.serie+'-'+d.numeroDte:refPed(d);
+  const tipoCorto={cambiaria:'Factura',envio:'Nota de envío',prestamo:'Nota de préstamo'};
+  const hora=f=>{const t=fdatehora(f);return t&&t!=='—'?t.slice(11):'';};
+  const docs=docsDespachables().filter(d=>String(d.pilotoId)===String(pid)&&estadoEntrega(d)==='entregado'&&fechaLocalDe(d.entregaInfo&&d.entregaInfo.fecha)===dia)
+    .sort((a,b)=>String(a.entregaInfo.fecha).localeCompare(String(b.entregaInfo.fecha)));
+  const pars=(typeof paradasRuta!=='undefined'?paradasRuta:[]).filter(p=>String(p.pilotoId||'')===String(pid)&&p.hecha&&!(p.hechaInfo&&p.hechaInfo.noHecha)&&fechaLocalDe(p.hechaFecha)===dia)
+    .sort((a,b)=>String(a.hechaFecha).localeCompare(String(b.hechaFecha)));
+  const tot=docs.reduce((s,d)=>s+((d.totales&&d.totales.total)||0),0);
+  const cards=[
+    ...docs.map(d=>({t:d.entregaInfo.fecha,html:`<div class="ent-card ent-hecha">
+      <div class="ent-top"><div class="ent-nombre">${escHtml(d.clienteComercial||d.clienteNombre||'')}</div></div>
+      <div class="ent-meta"><span class="badge b-ok">✓ Entregado · 🕐 ${hora(d.entregaInfo.fecha)}</span><span>${docNum(d)} · ${tipoCorto[d.tipoDoc]||''} · <b>${money(d.totales.total)}</b></span></div>
+      ${d.entregaInfo.recibe?`<div class="ent-linea" style="font-size:13px">Recibió: <b>${escHtml(d.entregaInfo.recibe)}</b></div>`:''}
+      <div class="ent-dir">📍 ${escHtml(dirEntrega(d))}</div>
+      <div class="ent-acts"><button class="btn btn-ghost btn-sm" onclick="verDoc(${d.id})">Ver doc</button><button class="btn btn-ghost btn-sm" style="color:#128C7E" onclick="_meCompartir(${d.id})">📤 Compartir</button></div>
+    </div>`})),
+    ...pars.map(p=>({t:p.hechaFecha,html:`<div class="ent-card ent-hecha">
+      <div class="ent-top"><div class="ent-nombre">${escHtml(p.titulo||'')}</div></div>
+      <div class="ent-meta"><span class="badge b-ok">✓ Parada completada · 🕐 ${hora(p.hechaFecha)}</span><span>${escHtml(p.motivo||'Otro')}</span></div>
+      ${(p.hechaInfo&&(p.hechaInfo.resultado||p.hechaInfo.atendio))?`<div class="ent-linea" style="font-size:13px">${escHtml([p.hechaInfo.resultado,p.hechaInfo.atendio?'Atendió '+p.hechaInfo.atendio:''].filter(Boolean).join(' · '))}</div>`:''}
+      <div class="ent-dir">📍 ${escHtml(p.direccion||'—')}</div>
+    </div>`}))
+  ].sort((a,b)=>String(a.t).localeCompare(String(b.t)));
+  return `<div class="panel"><div class="panel-head"><h3>Entregas del ${fdate(dia+'T12:00:00')}</h3><span style="font-size:12px;color:var(--muted)">${docs.length} entrega${docs.length!==1?'s':''}${pars.length?' + '+pars.length+' parada'+(pars.length!==1?'s':''):''} · ${money(tot)}</span></div>
+    <div class="panel-body">${cards.length?`<div class="ent-lista">${cards.map(c=>c.html).join('')}</div>`:'<div class="empty">Ese día no hay entregas registradas.</div>'}</div></div>`;
+}
+// Compartir por WhatsApp desde la tarjeta: abre el documento y la ventana de compartir.
+async function _meCompartir(id){
+  if(typeof verDoc!=='function'||typeof compartirWhatsApp!=='function')return;
+  await verDoc(id);
+  compartirWhatsApp(id);
+}
+window._meCompartir=_meCompartir;
 window.renderMisEntregas=renderMisEntregas;
 // ---- Guardar la ubicación del cliente desde la entrega (GPS del repartidor) ----
 // Para clientes sin pin en el mapa: el repartidor, parado en el cliente, toma
@@ -3313,7 +3370,7 @@ async function renderCuadre(){
       return `<div class="cq-grupo"><div class="cq-gh">${lbl} <span>${xs.length}${sub}</span></div>${xs.map(x=>`<label class="cq-item${x.recibido?' ok':''}${x.atraso?' cq-atras':''}">
         <input type="checkbox" ${x.recibido?'checked':''} ${(!puede||cerr||x.bloqueado)?'disabled':''} onchange="_cuadreMarcar('${x.key}',this.checked)">
         <div style="flex:1;min-width:0"><div class="cq-t">${escHtml(x.titulo)}</div><div class="cq-s">${escHtml(x.sub||'')}${x.estado?' · <b>'+escHtml(x.estado)+'</b>':''}${x.atraso?` · <b style="color:var(--danger)">⚠ atrasado, ${_haceDias(x.atraso)}</b>`:''}</div></div>
-        ${x.monto?`<b class="num">${money(x.monto)}</b>`:''}</label>`).join('')}</div>`;}).join('');
+        ${x.monto?`<b class="num">${money(x.monto)}</b>`:''}${(!x.recibido&&typeof openRecordatorio==='function')?`<button type="button" class="btn btn-ghost btn-sm cq-rec" title="Crear un recordatorio de esto (lo que quedó pendiente)" onclick="event.preventDefault();event.stopPropagation();_cuadreRecordatorio('${sel.id}','${x.key}')">📌</button>`:''}</label>`).join('')}</div>`;}).join('');
     const pend=its.filter(x=>!x.recibido).length;
     detalle=`<div class="panel-head"><h3>${escHtml(sel.nombre)} · ${fdate(dia+'T12:00:00')}</h3><span style="font-size:12px;color:var(--muted)">${its.length} cosa${its.length!==1?'s':''} · cobrado ${money(totCob)}</span></div>
       <div class="panel-body">
@@ -3323,7 +3380,7 @@ async function renderCuadre(){
         ${grupos||'<div class="empty">Nada que entregar.</div>'}
         ${(!cerr&&puede&&its.length)?`<div class="cq-cierre">
           <div><label>Efectivo que entrega (contado)</label><input type="number" step="0.01" id="cq-contado" value="${esperadoEf.toFixed(2)}" oninput="_cuadreDif(${esperadoEf})"><div style="font-size:11.5px;color:var(--muted);margin-top:3px">Efectivo en mano (sin boleta): <b>${money(esperadoEf)}</b> · <span id="cq-dif"></span></div></div>
-          <div style="flex:1;min-width:200px"><label>Nota <span style="font-weight:400;color:var(--muted-2)">(opcional)</span></label><input id="cq-nota" placeholder="Ej. faltó la contraseña de ECOVIS, la trae mañana"></div>
+          <div style="flex:1;min-width:200px"><label>Nota <span style="font-weight:400;color:var(--muted-2)">(opcional)</span></label><input id="cq-nota" placeholder="Ej. faltó la contraseña de ECOVIS, la trae mañana"><button type="button" class="btn btn-ghost btn-sm" style="margin-top:6px" onclick="_cuadreRecordatorio('${sel.id}')" title="Crear un recordatorio con esta nota para darle seguimiento">📌 Crear recordatorio</button></div>
           <button class="btn btn-primary" onclick="cerrarCuadre('${sel.id}')">✓ Cerrar cuadre${pend?` (${pend} sin marcar)`:''}</button>
         </div>`:''}
         ${_cuadresDia._sinTabla?'<div class="note" style="margin-top:10px"><span>El cierre del cuadre todavía no se puede guardar: falta activar la tabla en la base. Lo marcado como recibido sí se guarda.</span></div>':''}
@@ -3372,6 +3429,27 @@ function _cuadreMarcar(key,on){
   renderCuadre();
 }
 window._cuadreMarcar=_cuadreMarcar;
+// Recordatorio desde el Cuadre: de una cosa sin entregar (📌 en la fila) o con
+// la nota del cierre. Sale con el repartidor y el día, para mañana, asignado a
+// quien está cuadrando (se puede cambiar en la ventana).
+function _cuadreRecordatorio(pid,key){
+  if(typeof openRecordatorio!=='function')return;
+  const dia=_cuadreFecha||fechaHoyGT();
+  const nom=(()=>{const p=(pilotos||[]).find(x=>String(x.id)===String(pid));return (p&&p.nombre)||(typeof _nombreRepartidor==='function'?_nombreRepartidor(pid):'')||'repartidor';})();
+  const man=(()=>{const d=new Date(fechaHoyGT()+'T12:00:00');d.setDate(d.getDate()+1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');})();
+  let titulo, nota;
+  if(key){
+    const it=_cuadreItems(pid,dia).find(x=>x.key===key);
+    titulo='Cuadre '+nom+': falta '+(it?it.titulo:'algo');
+    nota=[it&&it.sub,it&&it.monto?money(it.monto):'','Cuadre del '+fdate(dia+'T12:00:00')].filter(Boolean).join(' · ');
+  }else{
+    const n=(document.getElementById('cq-nota')||{}).value||'';
+    titulo='Cuadre '+nom+(n.trim()?': '+n.trim():'');
+    nota='Cuadre del '+fdate(dia+'T12:00:00');
+  }
+  openRecordatorio(null,{tipo:'tarea',titulo:titulo.slice(0,140),nota,fecha:man,asignadoA:currentUser});
+}
+window._cuadreRecordatorio=_cuadreRecordatorio;
 async function cerrarCuadre(pid){
   const dia=_cuadreFecha; const its=_cuadreItems(pid,dia);
   const nombre=((pilotos||[]).find(p=>String(p.id)===String(pid))||{}).nombre||_nombreRepartidor(pid)||'';

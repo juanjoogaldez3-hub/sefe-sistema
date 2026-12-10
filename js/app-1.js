@@ -1158,6 +1158,14 @@ function toggleNav(force){
   if(bd)bd.classList.toggle('open',abrir);
 }
 window.toggleNav=toggleNav;
+// Foto: cámara o galería con el MISMO <input type=file>. Con "capture" el
+// celular abre directo la cámara; sin él deja elegir una foto ya tomada.
+function _fotoElegir(id,camara){
+  const i=document.getElementById(id); if(!i)return;
+  if(camara)i.setAttribute('capture','environment'); else i.removeAttribute('capture');
+  i.click();
+}
+window._fotoElegir=_fotoElegir;
 
 // ── Tablas como tarjetas en el teléfono ────────────────────
 // Pone data-label en cada celda (según su encabezado) para que el CSS

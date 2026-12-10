@@ -872,3 +872,13 @@ tr.fila-atrasada>td:first-child{box-shadow:inset 3px 0 0 var(--danger)}
 .nav.nav-fijo{flex:0 0 auto;overflow:visible;padding-bottom:4px;border-bottom:1px solid var(--sb-line,rgba(255,255,255,.08));margin-bottom:2px}
 .nav.nav-fijo + .nav{padding-top:6px}
 @media(max-width:600px){.nav.nav-fijo{padding-bottom:6px;margin-bottom:6px}}
+
+/* Mis entregas: selector "ruta de hoy / otro día" y lista del historial */
+.me-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.me-bar span{font-size:12.5px;color:var(--muted);font-weight:600}
+.me-bar select{max-width:230px}
+.me-bar input[type=date]{max-width:170px}
+.ent-lista{display:flex;flex-direction:column;gap:11px}
+@media(max-width:600px){.me-bar select,.me-bar input[type=date]{max-width:none;flex:1;min-width:140px}}
+.cq-item .cq-rec{padding:3px 7px;margin-left:6px;flex:none;font-size:13px;line-height:1}
+.ent-lista .ent-card.ent-hecha{opacity:1}

@@ -510,8 +510,8 @@ function marcarEntregado(id){
         <div class="firma-foot"><span>Firmá con el dedo o el mouse</span><button class="btn btn-ghost btn-sm" type="button" onclick="limpiarFirma()">Borrar</button></div></div>
       <div class="row" style="margin-top:11px"><div><label>¿Quién recibió? <span style="color:var(--danger)">*</span></label><input id="ent-recibe" placeholder="Nombre de quien firma"></div></div>
       <label>Foto <span style="font-weight:400;color:var(--muted-2)">(opcional: mercadería entregada, factura sellada… se guarda 30 días)</span></label>
-      <input type="file" id="ent-foto-file" accept="image/*" capture="environment" style="display:none" onchange="cargarFotoEntrega(this)">
-      <div id="ent-foto-zone" style="margin-bottom:12px"><button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('ent-foto-file').click()">📷 Tomar foto</button></div>
+      <input type="file" id="ent-foto-file" accept="image/*" style="display:none" onchange="cargarFotoEntrega(this)">
+      <div id="ent-foto-zone" style="margin-bottom:12px"><button type="button" class="btn btn-ghost btn-sm" onclick="_fotoElegir('ent-foto-file',true)">📷 Tomar foto</button> <button type="button" class="btn btn-ghost btn-sm" onclick="_fotoElegir('ent-foto-file',false)">🖼 Elegir de galería</button></div>
     </div>
     <div class="row"><div><label>Observación <span style="font-weight:400;color:var(--muted-2)">(opcional)</span></label><input id="ent-obs" placeholder="Ej. dejado en recepción"></div></div>
     <div class="note n-danger" id="ent-err" style="display:none;margin-bottom:0"><svg viewBox="0 0 24 24"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg><span></span></div>`,
@@ -590,7 +590,7 @@ window.cargarFotoEntrega=cargarFotoEntrega;
 function quitarFotoEntrega(){
   _fotoEntrega=null;
   const z=$('#ent-foto-zone');
-  if(z)z.innerHTML=`<button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('ent-foto-file').click()">📷 Tomar foto</button>`;
+  if(z)z.innerHTML=`<button type="button" class="btn btn-ghost btn-sm" onclick="_fotoElegir('ent-foto-file',true)">📷 Tomar foto</button> <button type="button" class="btn btn-ghost btn-sm" onclick="_fotoElegir('ent-foto-file',false)">🖼 Elegir de galería</button>`;
 }
 window.quitarFotoEntrega=quitarFotoEntrega;
 window.marcarEntregado=marcarEntregado;
@@ -791,8 +791,8 @@ function marcarEntregadoGrupo(cliId){
         <div class="firma-foot"><span>Firmá con el dedo o el mouse</span><button class="btn btn-ghost btn-sm" type="button" onclick="limpiarFirma()">Borrar</button></div></div>
       <div class="row" style="margin-top:11px"><div><label>¿Quién recibió? <span style="color:var(--danger)">*</span></label><input id="ent-recibe" placeholder="Nombre de quien firma"></div></div>
       <label>Foto <span style="font-weight:400;color:var(--muted-2)">(opcional · se guarda 30 días)</span></label>
-      <input type="file" id="ent-foto-file" accept="image/*" capture="environment" style="display:none" onchange="cargarFotoEntrega(this)">
-      <div id="ent-foto-zone" style="margin-bottom:12px"><button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('ent-foto-file').click()">📷 Tomar foto</button></div>
+      <input type="file" id="ent-foto-file" accept="image/*" style="display:none" onchange="cargarFotoEntrega(this)">
+      <div id="ent-foto-zone" style="margin-bottom:12px"><button type="button" class="btn btn-ghost btn-sm" onclick="_fotoElegir('ent-foto-file',true)">📷 Tomar foto</button> <button type="button" class="btn btn-ghost btn-sm" onclick="_fotoElegir('ent-foto-file',false)">🖼 Elegir de galería</button></div>
     </div>
     <div class="row"><div><label>Observación <span style="font-weight:400;color:var(--muted-2)">(opcional)</span></label><input id="ent-obs" placeholder="Ej. dejado en recepción"></div></div>
     <div class="note n-danger" id="ent-err" style="display:none;margin-bottom:0"><span></span></div>`,

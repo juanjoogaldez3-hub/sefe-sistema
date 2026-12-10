@@ -110,7 +110,7 @@ function openRecordatorio(id,preset){
      <div class="row"><div><label>Tipo</label><select id="rec-tipo" onchange="recTipoChange()">${tipoOpts}</select></div>
        <div id="rec-ref-wrap"><label id="rec-ref-label">Ligado a</label><input id="rec-ref" placeholder="Buscar…" autocomplete="off" value="${_escRec(refInit)}"><input type="hidden" id="rec-refid" value="${refIdInit}"></div></div>
      <div class="row" id="rec-fact-wrap" style="display:none"><div style="grid-column:1/-1"><label>Factura</label><input id="rec-fact" placeholder="Buscar factura del cliente…" autocomplete="off" value="${_escRec(factRefLabel)}"><input type="hidden" id="rec-factid" value="${factRefId}"></div></div>
-     <div class="row"><div><label id="rec-fecha-label">Vence</label><input id="rec-fecha" type="date" value="${r&&r.fechaVencimiento?String(r.fechaVencimiento).slice(0,10):''}"></div><div><label>Prioridad</label><select id="rec-prio">${prioOpts}</select></div></div>
+     <div class="row"><div><label id="rec-fecha-label">Vence</label><input id="rec-fecha" type="date" value="${r&&r.fechaVencimiento?String(r.fechaVencimiento).slice(0,10):(preset.fecha||'')}"></div><div><label>Prioridad</label><select id="rec-prio">${prioOpts}</select></div></div>
      <div class="row"><div style="grid-column:1/-1"><label>Asignar a</label><select id="rec-asig">${usrOpts}</select></div></div>`,
     ()=>{
       const tipo=$('#rec-tipo').value;
