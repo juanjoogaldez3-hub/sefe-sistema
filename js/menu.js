@@ -94,7 +94,8 @@
       g.style.display=vis.length?'':'none';
       const n=g.querySelector('.nav-grp-n');if(n)n.textContent=vis.length;
       const k=g.dataset.grp;
-      const tieneAct=act&&g.querySelector('button[data-view="'+act+'"]');
+      // El módulo actual abre su grupo, salvo que esté en Favoritos (ya se ve arriba).
+      const tieneAct=act&&!favs().includes(act)&&g.querySelector('button[data-view="'+act+'"]');
       // Por defecto cerrados (así cabe todo); el del módulo actual, abierto.
       g.classList.toggle('cerrado',!(a[k]===true||tieneAct));
     });
@@ -118,7 +119,8 @@
       const r=_goOrig.apply(this,arguments);
       try{
         const act=vistaActiva();
-        if(act){const g=document.querySelector('.nav-grp:not(.nav-fav) button[data-view="'+act+'"]');const grp=g&&g.closest('.nav-grp');if(grp&&grp.classList.contains('cerrado'))grp.classList.remove('cerrado');}
+        // Si el módulo está en Favoritos no se abre su grupo: ya se ve arriba.
+        if(act&&!favs().includes(act)){const g=document.querySelector('.nav-grp:not(.nav-fav) button[data-view="'+act+'"]');const grp=g&&g.closest('.nav-grp');if(grp&&grp.classList.contains('cerrado'))grp.classList.remove('cerrado');}
         document.querySelectorAll('#nav-fav-items button[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===act));
         if(document.getElementById('nav-buscar')?.value)limpiarBusqueda();
       }catch(e){console.warn('menu',e);}
