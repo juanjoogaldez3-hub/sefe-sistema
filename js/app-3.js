@@ -860,51 +860,87 @@ async function _pdfParaCompartir(f){
     pagebreak:{mode:['css','legacy']}}).from(hoja).outputPdf('blob');
   return new File([blob],nombre,{type:'application/pdf'});
 }
+// El PDF se empieza a preparar APENAS se abre la ventana: los navegadores sólo
+// dejan abrir otra pestaña o el menú de compartir justo después del clic, y si
+// el PDF se armaba después del clic (bajarlo, firmarlo) se pasaba ese tiempo y
+// no abría nada (pasó el 08-12-2026 desde la compu).
+let _waPdf=null;   // {file} | {error}
 function compartirWhatsApp(id){
   const f=documentos.find(d=>d.id===(id!=null?id:window._docAbiertoId));
   if(!f){toast('Abrí un documento primero',null,true);return;}
   const tels=_waTelefonosCliente(f);
-  const movil=!!(navigator.canShare&&navigator.share&&/Android|iPhone|iPad|Mobi/i.test(navigator.userAgent||''));
+  const movil=/Android|iPhone|iPad|Mobi/i.test(navigator.userAgent||'');
+  const puedeArchivo=!!(navigator.canShare&&navigator.share);
   const opts=tels.map((t,i)=>`<option value="${t.n}"${i===0?' selected':''}>${escHtml(t.raw)} · ${escHtml(t.lbl)}</option>`).join('');
+  const btnShare=`<button class="btn btn-primary btn-sm wa-share" style="background:#25D366;border-color:#25D366" disabled onclick="_waCompartirArchivo(${f.id})">📎 Compartir el PDF${movil?'':' con la app de WhatsApp'}</button>`;
   openMod('Compartir por WhatsApp',
     `<div class="row"><div><label>Número del cliente</label>${tels.length
         ?`<select id="wa-tel" onchange="document.getElementById('wa-tel-otro').value=''">${opts}<option value="">Otro número…</option></select>`:''}
         <input id="wa-tel-otro" type="tel" placeholder="${tels.length?'O escribí otro número':'Ej. 5555 1234'}" style="margin-top:${tels.length?'6px':'0'}"></div></div>
      <div class="row"><div><label>Mensaje</label><textarea id="wa-msg" rows="4" style="resize:vertical">${escHtml(_waMensaje(f))}</textarea></div></div>
-     <div class="note" style="margin-bottom:0"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg><span>${movil
-        ?'Se abre el menú de compartir del teléfono con el <b>PDF adjunto</b>: elegí WhatsApp y el contacto.'
-        :'Se descarga el PDF y se abre el chat de WhatsApp con el mensaje listo. <b>Arrastrá el PDF</b> al chat para adjuntarlo.'}</span></div>
-     ${movil?`<div style="margin-top:10px"><button class="btn btn-ghost btn-sm" onclick="_waSoloChat(${f.id})">💬 Solo mandar el mensaje al número (sin PDF)</button></div>`:''}
+     <div id="wa-pdf-est" style="font-size:12px;color:var(--muted);margin:-4px 0 10px">⏳ Preparando el PDF…</div>
+     ${movil
+       ?`<div style="display:flex;flex-direction:column;gap:8px">${puedeArchivo?btnShare:''}
+           <button class="btn btn-ghost btn-sm" onclick="_waAbrirChat(${f.id},'app')">💬 Solo mandar el mensaje al número (sin PDF)</button></div>
+         <div class="note" style="margin:10px 0 0"><span>${puedeArchivo?'Con <b>Compartir el PDF</b> se abre el menú del teléfono con el PDF adjunto: elegí WhatsApp y el contacto.':'Este teléfono no deja adjuntar el PDF: se manda sólo el mensaje.'}</span></div>`
+       :`<div style="display:flex;flex-direction:column;gap:8px">
+           <button class="btn btn-primary btn-sm" style="background:#25D366;border-color:#25D366" onclick="_waAbrirChat(${f.id},'web')">🌐 Abrir en WhatsApp Web</button>
+           <button class="btn btn-ghost btn-sm" onclick="_waAbrirChat(${f.id},'app')">💻 Abrir en la app de WhatsApp de la compu</button>
+           ${puedeArchivo?btnShare.replace('btn-primary','btn-ghost').replace('background:#25D366;border-color:#25D366','color:#128C7E'):''}</div>
+         <div class="note" style="margin:10px 0 0"><span>Se abre el chat del cliente con el mensaje listo y el PDF queda <b>descargado</b> en la compu: <b>arrastralo al chat</b> (o usá el clip 📎) para adjuntarlo. WhatsApp no deja adjuntarlo solo desde un enlace.</span></div>`}
      <div class="note n-danger" id="wa-err" style="display:none;margin:10px 0 0"><span></span></div>`,
-    async()=>{
-      const err=t=>{const e=$('#wa-err');e.style.display='flex';e.querySelector('span').textContent=t;};
-      const msg=$('#wa-msg').value.trim();
-      let file=null;
-      try{file=await _pdfParaCompartir(f);}catch(e){console.error('pdf whatsapp',e);}
-      if(movil&&file&&navigator.canShare({files:[file]})){
-        try{await navigator.share({files:[file],text:msg,title:file.name});closeMod();logAudit('Documento compartido por WhatsApp',_waRef(f));}
-        catch(e){if(e&&e.name!=='AbortError')err('No se pudo compartir: '+(e.message||e));}
-        return;
-      }
-      const n=_waNumElegido();
-      if(file){const u=URL.createObjectURL(file);const a=document.createElement('a');a.href=u;a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);}
-      window.open('https://wa.me/'+(n||'')+'?text='+encodeURIComponent(msg),'_blank');
-      closeMod();logAudit('Documento compartido por WhatsApp',_waRef(f)+(n?' · '+n:''));
-      toast(file?'✓ PDF descargado':'Sin PDF',file?'Arrastralo al chat de WhatsApp para adjuntarlo':'Se abrió el chat solo con el mensaje',!file);
-    });
-  const b=$('#m-save');if(b){b.textContent=movil?'📎 Compartir PDF':'Descargar PDF y abrir WhatsApp';b.style.background='#25D366';b.style.color='#fff';}
+    null);
+  const b=$('#m-save');if(b)b.style.display='none';
+  // Preparar el PDF ya (no al hacer clic).
+  _waPdf=null;
+  const est=t=>{const e=document.getElementById('wa-pdf-est');if(e)e.innerHTML=t;};
+  _pdfParaCompartir(f).then(file=>{
+    _waPdf=file?{file}:{error:'Este documento no tiene PDF'};
+    est(file?'✓ PDF listo: <b>'+escHtml(file.name)+'</b>':'⚠ Este documento no tiene PDF; se manda sólo el mensaje.');
+    const sb=document.querySelector('#m-body .wa-share');
+    if(sb&&file){let ok=true;try{ok=!navigator.canShare||navigator.canShare({files:[file]});}catch(e){ok=false;}
+      if(ok)sb.disabled=false;else sb.style.display='none';}
+  }).catch(e=>{console.error('pdf whatsapp',e);_waPdf={error:e.message||String(e)};est('⚠ No se pudo armar el PDF ('+escHtml(e.message||'error')+'). Podés mandar sólo el mensaje.');});
 }
 function _waRef(f){return f.serie?(f.serie+'-'+f.numeroDte):('PED-'+padn(f.numero));}
 function _waNumElegido(){
   const otro=_waNumero($('#wa-tel-otro')&&$('#wa-tel-otro').value);
   return otro||($('#wa-tel')&&$('#wa-tel').value)||'';
 }
-window._waSoloChat=function(id){
+function _waErr(t){const e=$('#wa-err');if(e){e.style.display='flex';e.querySelector('span').textContent=t;}}
+function _waDescargar(file){
+  const u=URL.createObjectURL(file);const a=document.createElement('a');a.href=u;a.download=file.name;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),10000);
+}
+// Abre el chat del cliente con el mensaje (SIN esperar nada: así el navegador no lo bloquea).
+// donde: 'web' = WhatsApp Web · 'app' = la app (en el celular, wa.me abre la app).
+window._waAbrirChat=function(id,donde){
   const f=documentos.find(d=>d.id===id);if(!f)return;
-  const n=_waNumElegido();
-  if(!n){const e=$('#wa-err');e.style.display='flex';e.querySelector('span').textContent='Elegí o escribí el número';return;}
-  window.open('https://wa.me/'+n+'?text='+encodeURIComponent($('#wa-msg').value.trim()),'_blank');
-  closeMod();logAudit('Documento compartido por WhatsApp',_waRef(f)+' · '+n+' · sin PDF');
+  const n=_waNumElegido(), msg=($('#wa-msg')&&$('#wa-msg').value.trim())||'';
+  const movil=/Android|iPhone|iPad|Mobi/i.test(navigator.userAgent||'');
+  if(!n&&donde==='web'){_waErr('Elegí o escribí el número del cliente');return;}
+  const q='text='+encodeURIComponent(msg);
+  let url;
+  if(movil)url='https://wa.me/'+n+'?'+q;
+  else if(donde==='web')url='https://web.whatsapp.com/send?phone='+n+'&'+q;
+  else url='whatsapp://send?'+(n?'phone='+n+'&':'')+q;
+  if(donde==='web'||movil){const w=window.open(url,'_blank');if(!w){_waErr('El navegador bloqueó la ventana. Permití las ventanas emergentes de este sitio e intentá de nuevo.');return;}}
+  else window.location.href=url; // abre la app instalada
+  // En la compu, el PDF queda descargado para arrastrarlo al chat.
+  if(!movil&&_waPdf&&_waPdf.file)_waDescargar(_waPdf.file);
+  closeMod();
+  logAudit('Documento compartido por WhatsApp',_waRef(f)+(n?' · '+n:'')+(movil?' · sin PDF':(donde==='web'?' · WhatsApp Web':' · app')));
+  if(!movil)toast(_waPdf&&_waPdf.file?'✓ PDF descargado':'Chat abierto',_waPdf&&_waPdf.file?'Arrastralo al chat de WhatsApp para adjuntarlo':'Sin PDF: se mandó sólo el mensaje');
+};
+// Menú de compartir del sistema con el PDF adjunto (celular, y en Windows con la app de WhatsApp).
+window._waCompartirArchivo=async function(id){
+  const f=documentos.find(d=>d.id===id);if(!f)return;
+  if(!_waPdf||!_waPdf.file){_waErr('El PDF todavía se está preparando');return;}
+  const msg=($('#wa-msg')&&$('#wa-msg').value.trim())||'';
+  try{
+    await navigator.share({files:[_waPdf.file],text:msg,title:_waPdf.file.name});
+    closeMod();logAudit('Documento compartido por WhatsApp',_waRef(f)+' · PDF adjunto');
+  }catch(e){if(e&&e.name==='AbortError')return;_waErr('No se pudo compartir ('+(e.message||e.name||e)+'). Usá la otra opción.');}
 };
 window.compartirWhatsApp=compartirWhatsApp;
 
