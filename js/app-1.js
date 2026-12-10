@@ -1160,9 +1160,21 @@ function toggleNav(force){
 window.toggleNav=toggleNav;
 // Foto: cámara o galería con el MISMO <input type=file>. Con "capture" el
 // celular abre directo la cámara; sin él deja elegir una foto ya tomada.
+// Abre la cámara (camara=true) o la galería. Se usa un <input> NUEVO en cada
+// toque: varios celulares (Samsung, algunos Android) no respetan que se le
+// quite el atributo "capture" a un input ya usado, y "Elegir de galería"
+// terminaba abriendo la cámara otra vez. El nuevo input llama al mismo
+// manejador (onchange) que el original.
 function _fotoElegir(id,camara){
-  const i=document.getElementById(id); if(!i)return;
-  if(camara)i.setAttribute('capture','environment'); else i.removeAttribute('capture');
+  const base=document.getElementById(id); if(!base)return;
+  document.querySelectorAll('input[data-foto-tmp]').forEach(x=>x.remove());
+  const i=document.createElement('input');
+  i.type='file'; i.accept=base.getAttribute('accept')||'image/*'; i.dataset.fotoTmp='1';
+  if(camara)i.setAttribute('capture','environment');
+  i.style.cssText='position:fixed;left:-9999px;width:1px;height:1px;opacity:0';
+  const h=base.getAttribute('onchange');
+  if(h)i.setAttribute('onchange',h); else if(base.onchange)i.onchange=base.onchange;
+  document.body.appendChild(i);
   i.click();
 }
 window._fotoElegir=_fotoElegir;

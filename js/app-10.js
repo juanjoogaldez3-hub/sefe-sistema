@@ -3370,7 +3370,7 @@ async function renderCuadre(){
       return `<div class="cq-grupo"><div class="cq-gh">${lbl} <span>${xs.length}${sub}</span></div>${xs.map(x=>`<label class="cq-item${x.recibido?' ok':''}${x.atraso?' cq-atras':''}">
         <input type="checkbox" ${x.recibido?'checked':''} ${(!puede||cerr||x.bloqueado)?'disabled':''} onchange="_cuadreMarcar('${x.key}',this.checked)">
         <div style="flex:1;min-width:0"><div class="cq-t">${escHtml(x.titulo)}</div><div class="cq-s">${escHtml(x.sub||'')}${x.estado?' · <b>'+escHtml(x.estado)+'</b>':''}${x.atraso?` · <b style="color:var(--danger)">⚠ atrasado, ${_haceDias(x.atraso)}</b>`:''}</div></div>
-        ${x.monto?`<b class="num">${money(x.monto)}</b>`:''}${(!x.recibido&&typeof openRecordatorio==='function')?`<button type="button" class="btn btn-ghost btn-sm cq-rec" title="Crear un recordatorio de esto (lo que quedó pendiente)" onclick="event.preventDefault();event.stopPropagation();_cuadreRecordatorio('${sel.id}','${x.key}')">📌</button>`:''}</label>`).join('')}</div>`;}).join('');
+        ${x.monto?`<b class="num">${money(x.monto)}</b>`:''}${x.grupo==='contrasena'&&x.docId?_cqRecContraBtn(x.docId):''}${(!x.recibido&&typeof openRecordatorio==='function')?`<button type="button" class="btn btn-ghost btn-sm cq-rec" title="Crear un recordatorio de esto (lo que quedó pendiente)" onclick="event.preventDefault();event.stopPropagation();_cuadreRecordatorio('${sel.id}','${x.key}')">📌</button>`:''}</label>`).join('')}</div>`;}).join('');
     const pend=its.filter(x=>!x.recibido).length;
     detalle=`<div class="panel-head"><h3>${escHtml(sel.nombre)} · ${fdate(dia+'T12:00:00')}</h3><span style="font-size:12px;color:var(--muted)">${its.length} cosa${its.length!==1?'s':''} · cobrado ${money(totCob)}</span></div>
       <div class="panel-body">
@@ -3432,6 +3432,53 @@ window._cuadreMarcar=_cuadreMarcar;
 // Recordatorio desde el Cuadre: de una cosa sin entregar (📌 en la fila) o con
 // la nota del cierre. Sale con el repartidor y el día, para mañana, asignado a
 // quien está cuadrando (se puede cambiar en la ventana).
+// ── Contraseñas en el cuadre: recordar COBRAR en la fecha de pago ──
+// Cuando el repartidor trae una contraseña de pago, al cuadrar se agenda un
+// recordatorio (tipo "Contraseña de pago") para la fecha prometida, ligado a
+// la factura. Si ya existe uno pendiente para esa factura, se muestra.
+function _recContraDe(docId){
+  return (typeof recordatorios!=='undefined'?recordatorios:[]).find(r=>r.tipo==='contrasena'&&Number(r.refId)===Number(docId)&&!r.hecho)||null;
+}
+function _cqRecContraBtn(docId){
+  const r=_recContraDe(docId);
+  if(r)return `<span class="badge b-ok" style="white-space:nowrap;font-size:10.5px" title="${escHtml(r.titulo||'')} · ${escHtml(r.asignadoA||'')}">🔔 ${r.fechaVencimiento?fdate(String(r.fechaVencimiento).slice(0,10)+'T12:00:00'):'Recordatorio'}</span>`;
+  return `<button type="button" class="btn btn-ghost btn-sm" style="white-space:nowrap;color:var(--blue)" title="Agendar el cobro de esta contraseña en Recordatorios" onclick="event.preventDefault();event.stopPropagation();_cuadreRecContra(${docId})">🔔 Recordar cobro</button>`;
+}
+function _cuadreRecContra(docId){
+  const d=documentos.find(x=>x.id===docId);if(!d)return;
+  if(_recContraDe(docId)){toast('Ya tiene recordatorio','Esta contraseña ya está agendada en Recordatorios');return;}
+  const ei=d.entregaInfo||{};
+  const ref=d.serie?(d.serie+'-'+d.numeroDte):(typeof refPed==='function'?refPed(d):'PED-'+padn(d.numero));
+  const cli=d.clienteComercial||d.clienteNombre||'';
+  const saldo=typeof arInfo==='function'?arInfo(d).saldo:Number(d.totales&&d.totales.total||0);
+  const usr=(typeof usuarios!=='undefined'?usuarios:[]).filter(u=>u.activo!==false);
+  // Por defecto a quien cobra (rol cobros/contabilidad); si no, quien cuadra.
+  const cobrador=(usr.find(u=>u.rol==='cobros')||usr.find(u=>u.rol==='contabilidad')||{}).nombre||currentUser;
+  const opts=usr.map(u=>`<option value="${escHtml(u.nombre)}"${u.nombre===cobrador?' selected':''}>${escHtml(u.nombre)}</option>`).join('');
+  openMod('Recordar cobro de la contraseña',
+    `<p style="font-size:12.5px;color:var(--muted);margin:0 0 12px"><b style="color:var(--ink)">${escHtml(cli)}</b> · Factura ${escHtml(ref)} · Saldo <b style="color:var(--ink)">${money(saldo)}</b>${ei.contrasena?' · Contraseña <b style="color:var(--ink)">'+escHtml(ei.contrasena)+'</b>':''}</p>
+     <div class="row"><div><label>Fecha de pago</label><input id="cqrc-fecha" type="date" value="${escHtml(ei.fechaPromesa||'')}"></div><div><label>Asignar a</label><select id="cqrc-asig">${opts}</select></div></div>
+     <div class="row"><div style="grid-column:1/-1"><label>Nota <span style="font-weight:400;color:var(--muted-2)">(opcional)</span></label><input id="cqrc-nota" value="${escHtml('Contraseña recibida en ruta ('+(ei.piloto||'repartidor')+(ei.recibe?', recibió '+ei.recibe:'')+')')}"></div></div>
+     <div class="note n-danger" id="cqrc-err" style="display:none;margin:0"><span></span></div>`,
+    ()=>{
+      const fecha=$('#cqrc-fecha').value;
+      if(!fecha){const e=$('#cqrc-err');e.style.display='flex';e.querySelector('span').textContent='Poné la fecha en que se cobra';return;}
+      const nuevo={id:(recordatorios.reduce((m,x)=>Math.max(m,x.id||0),0)+1),
+        titulo:ei.contrasena?('Contraseña de pago No. '+ei.contrasena):'Al crédito (sin contraseña)',
+        nota:$('#cqrc-nota').value.trim(),tipo:'contrasena',refId:d.id,refLabel:ref+' · '+cli,
+        fechaVencimiento:fecha,asignadoA:$('#cqrc-asig').value,prioridad:'normal',
+        hecho:false,creadoPor:currentUser,creado:new Date().toISOString(),_nuevo:true};
+      recordatorios.push(nuevo);
+      if(typeof guardarRecordatorio==='function')guardarRecordatorio(nuevo);
+      logAudit('Recordatorio creado',nuevo.titulo+' · '+ref+' · desde el cuadre');
+      closeMod();
+      if(typeof actualizarBellRec==='function')try{actualizarBellRec();}catch(e){}
+      if(typeof renderCuadre==='function')renderCuadre();
+      toast('🔔 Recordatorio agendado',fdate(fecha+'T12:00:00')+' · '+nuevo.asignadoA);
+    });
+  const b=$('#m-save');if(b)b.textContent='Agendar recordatorio';
+}
+window._cuadreRecContra=_cuadreRecContra;
 function _cuadreRecordatorio(pid,key){
   if(typeof openRecordatorio!=='function')return;
   const dia=_cuadreFecha||fechaHoyGT();
