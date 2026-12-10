@@ -16,7 +16,7 @@
   const _leer=(k,def)=>{try{const v=JSON.parse(localStorage.getItem(k+':'+_u())||'null');return v==null?def:v;}catch(e){return def;}};
   const _guardar=(k,v)=>{try{localStorage.setItem(k+':'+_u(),JSON.stringify(v));}catch(e){}};
   const _sinAcento=t=>String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
-  const nav=()=>document.querySelector('.sidebar .nav');
+  const nav=()=>document.querySelector('.sidebar .nav:not(.nav-fijo)'); // la parte que se desplaza (favoritos y grupos)
   const botones=()=>Array.from(document.querySelectorAll('.nav .nav-grp:not(.nav-fav) button[data-view], .nav > button[data-view]'));
   const visible=b=>b&&b.style.display!=='none';
   const vistaActiva=()=>{const b=document.querySelector('.nav button[data-view].active');return b?b.dataset.view:null;};
@@ -152,8 +152,7 @@
     const w=window.open(url,'_blank');
     if(!w)toast('El navegador bloqueó la pestaña','Permití las ventanas emergentes de este sitio',true);
   }
-  const _n=nav();
-  if(_n){
+  document.querySelectorAll('.sidebar .nav').forEach(_n=>{
     _n.addEventListener('click',e=>{
       const b=e.target.closest('button[data-view]');
       if(!b||e.target.closest('.nav-star'))return;
@@ -164,7 +163,7 @@
       const b=e.target.closest('button[data-view]');
       if(b&&e.button===1&&!e.target.closest('.nav-star')){e.preventDefault();abrirEnPestana(b.dataset.view);}
     });
-  }
+  });
   // Por si los permisos ya se aplicaron antes de cargar este archivo.
   try{navRefrescar();}catch(e){}
 })();

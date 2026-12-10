@@ -6,11 +6,11 @@
 <title>SEFE · Pedidos y Facturación</title>
 <!-- Versión de la app (se sube en cada publicación junto con los ?v=). Sirve para
      avisar a quien tenga la pantalla abierta que hay una versión nueva. -->
-<script>window.APP_VERSION='v=20261210f';</script>
+<script>window.APP_VERSION='v=20261210g';</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/estilos.css?v=20261210f">
+<link rel="stylesheet" href="css/estilos.css?v=20261210g">
 <!-- PWA: instalable como app (ícono propio, pantalla completa) -->
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#173916">
@@ -33,13 +33,13 @@
 <!-- Librería de Supabase (conexión a la base de datos) -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <!-- Tus credenciales (editás este archivo una sola vez) -->
-<script src="config.js?v=20261210f"></script>
+<script src="config.js?v=20261210g"></script>
 <!-- Lógica de conexión (este lo puedo actualizar sin que pierdas credenciales) -->
-<script src="db.js?v=20261210f"></script>
+<script src="db.js?v=20261210g"></script>
 <!-- Entregas sin señal: cola en el teléfono que se envía sola al volver la conexión -->
-<script src="cola.js?v=20261210f"></script>
+<script src="cola.js?v=20261210g"></script>
 <!-- Sincronización en vivo: evita tener que dar F5 para ver los cambios de los demás -->
-<script src="realtime.js?v=20261210f"></script>
+<script src="realtime.js?v=20261210g"></script>
 </head>
 <body>
 <!-- ══════════ PANTALLA DE CARGA (oculta hasta que se necesite) ══════════ -->
@@ -111,10 +111,12 @@
   <aside class="sidebar">
     <div class="brand" id="brand-sw" onclick="toggleBrandMenu(event)"><div class="mk">SE</div><div class="brand-txt"><h2>SEFE</h2><span>PEDIDOS &amp; FACTURACIÓN</span></div><svg class="brand-chev" id="brand-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="display:none"><path d="M6 9l6 6 6-6"/></svg></div>
     <div class="brand-menu" id="brand-menu" style="display:none"></div>
-    <nav class="nav">
+    <nav class="nav nav-fijo">
       <div class="nav-buscar"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="nav-buscar" type="search" placeholder="Buscar módulo…" autocomplete="off" aria-label="Buscar módulo"><kbd>Ctrl K</kbd></div>
-      <div class="nav-grp nav-fav" data-grp="fav" style="display:none"><div class="lbl nav-fav-lbl">⭐ Favoritos</div><div class="nav-items" id="nav-fav-items"></div></div>
       <button class="active" data-view="panel"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span>Dashboard</span></button>
+    </nav>
+    <nav class="nav">
+      <div class="nav-grp nav-fav" data-grp="fav" style="display:none"><div class="lbl nav-fav-lbl">⭐ Favoritos</div><div class="nav-items" id="nav-fav-items"></div></div>
       <div class="nav-grp" data-grp="ventas">
         <button type="button" class="lbl nav-grp-h" onclick="navGrupo('ventas')"><span>Ventas</span><em class="nav-grp-n"></em><svg class="nav-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
         <div class="nav-items">
@@ -983,22 +985,22 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="js/marca-laml.js?v=20261210f"></script>
-<script src="js/app-1.js?v=20261210f"></script>
-<script src="js/app-2.js?v=20261210f"></script>
-<script src="js/app-3.js?v=20261210f"></script>
-<script src="js/app-4.js?v=20261210f"></script>
-<script src="js/app-5.js?v=20261210f"></script>
-<script src="js/app-6.js?v=20261210f"></script>
-<script src="js/app-7.js?v=20261210f"></script>
-<script src="js/app-8.js?v=20261210f"></script>
-<script src="js/app-9.js?v=20261210f"></script>
-<script src="js/app-10.js?v=20261210f"></script>
-<script src="js/app-11.js?v=20261210f"></script>
-<script src="js/app-12.js?v=20261210f"></script>
-<script src="js/app-13.js?v=20261210f"></script>
-<script src="js/app-14.js?v=20261210f"></script>
-<script src="js/menu.js?v=20261210f"></script>
-<script src="js/app-15.js?v=20261210f"></script>
+<script src="js/marca-laml.js?v=20261210g"></script>
+<script src="js/app-1.js?v=20261210g"></script>
+<script src="js/app-2.js?v=20261210g"></script>
+<script src="js/app-3.js?v=20261210g"></script>
+<script src="js/app-4.js?v=20261210g"></script>
+<script src="js/app-5.js?v=20261210g"></script>
+<script src="js/app-6.js?v=20261210g"></script>
+<script src="js/app-7.js?v=20261210g"></script>
+<script src="js/app-8.js?v=20261210g"></script>
+<script src="js/app-9.js?v=20261210g"></script>
+<script src="js/app-10.js?v=20261210g"></script>
+<script src="js/app-11.js?v=20261210g"></script>
+<script src="js/app-12.js?v=20261210g"></script>
+<script src="js/app-13.js?v=20261210g"></script>
+<script src="js/app-14.js?v=20261210g"></script>
+<script src="js/menu.js?v=20261210g"></script>
+<script src="js/app-15.js?v=20261210g"></script>
 </body>
 </html>

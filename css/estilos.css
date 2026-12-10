@@ -867,3 +867,8 @@ tr.fila-atrasada>td:first-child{box-shadow:inset 3px 0 0 var(--danger)}
   .nav-buscar kbd{display:none}
   .nav-buscar input{font-size:14px;padding:10px 12px 10px 34px}
 }
+
+/* Buscador y Dashboard fijos arriba; sólo se desplazan favoritos y grupos */
+.nav.nav-fijo{flex:0 0 auto;overflow:visible;padding-bottom:4px;border-bottom:1px solid var(--sb-line,rgba(255,255,255,.08));margin-bottom:2px}
+.nav.nav-fijo + .nav{padding-top:6px}
+@media(max-width:600px){.nav.nav-fijo{padding-bottom:6px;margin-bottom:6px}}
