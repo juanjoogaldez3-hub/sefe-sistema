@@ -6,6 +6,7 @@
 //  con ⭐ sus módulos de todos los días y hay un buscador (Ctrl+K).
 //  Lo que ve cada rol NO cambia: aplicarPermisosUI() sigue mostrando u
 //  ocultando cada botón; acá sólo se agrupa y se ocultan grupos vacíos.
+//  Ctrl+clic (o rueda del mouse) abre el módulo en otra pestaña.
 //  Todo lo que se recuerda (grupos abiertos y favoritos) vive en este
 //  navegador, por usuario.
 // =====================================================================
@@ -99,6 +100,7 @@
     });
     // Estrella en cada botón (una sola vez)
     botones().forEach(b=>{
+      if(!b.title)b.title='Ctrl + clic: abrir en otra pestaña';
       if(b.querySelector('.nav-star'))return;
       const s=document.createElement('i');s.className='nav-star';s.textContent='★';s.setAttribute('role','button');
       s.onclick=e=>toggleFav(b.dataset.view,e);
@@ -142,6 +144,27 @@
       setTimeout(()=>{i.focus();i.select();},window.innerWidth<=600?260:0);
     }
   });
+  // Ctrl+clic, ⌘+clic, Mayús+clic o clic con la rueda del mouse sobre un
+  // módulo: abrirlo en OTRA pestaña (como un enlace normal), para trabajar
+  // dos módulos a la vez. La pestaña nueva entra directo a ese módulo (#vista).
+  function abrirEnPestana(v){
+    const url=location.pathname+location.search+'#'+v;
+    const w=window.open(url,'_blank');
+    if(!w)toast('El navegador bloqueó la pestaña','Permití las ventanas emergentes de este sitio',true);
+  }
+  const _n=nav();
+  if(_n){
+    _n.addEventListener('click',e=>{
+      const b=e.target.closest('button[data-view]');
+      if(!b||e.target.closest('.nav-star'))return;
+      if(e.ctrlKey||e.metaKey||e.shiftKey){e.preventDefault();e.stopPropagation();abrirEnPestana(b.dataset.view);}
+    },true);
+    _n.addEventListener('mousedown',e=>{if(e.button===1&&e.target.closest('button[data-view]'))e.preventDefault();});
+    _n.addEventListener('auxclick',e=>{
+      const b=e.target.closest('button[data-view]');
+      if(b&&e.button===1&&!e.target.closest('.nav-star')){e.preventDefault();abrirEnPestana(b.dataset.view);}
+    });
+  }
   // Por si los permisos ya se aplicaron antes de cargar este archivo.
   try{navRefrescar();}catch(e){}
 })();
