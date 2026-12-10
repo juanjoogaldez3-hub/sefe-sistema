@@ -1954,7 +1954,8 @@ function _despFiltroFecha(){
   const hoy=fechaHoyGT();
   const man=(()=>{const d=new Date(hoy+'T12:00:00');d.setDate(d.getDate()+1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');})();
   const diaDe=(x,entregado)=>entregado?fechaLocalDe(x.entregaInfo&&x.entregaInfo.fecha):_fechaDebida(x);
-  if(v==='hoy')return {pasa:(x,ent)=>!ent&&_delDia(x)};
+  // Ruta de hoy: lo pendiente para hoy (o atrasado) + lo que se ENTREGÓ hoy.
+  if(v==='hoy')return {conEntregados:true,pasa:(x,ent)=>ent?fechaLocalDe(x.entregaInfo&&x.entregaInfo.fecha)===hoy:_delDia(x)};
   if(v==='atrasadas')return {pasa:(x,ent)=>!ent&&_diasAtrasada(x)>0};
   if(v==='manana')return {pasa:(x,ent)=>!ent&&_fechaProg(x)===man};
   if(v==='dia'){ const d=($('#desp-fecha-dia')||{}).value||hoy; return {dia:d,pasa:(x,ent)=>diaDe(x,ent)===d}; }
@@ -1971,7 +1972,7 @@ function renderDespachos(){
   const _fFecha=_despFiltroFecha();
   let lista=docsDespachables().filter(d=>{
     if(fEstado){if(estadoEntrega(d)!==fEstado)return false;}
-    else if(estadoEntrega(d)==='entregado'&&!(_fFecha&&_fFecha.dia))return false; // por defecto, ocultar los ya entregados (salvo al ver un día)
+    else if(estadoEntrega(d)==='entregado'&&!(_fFecha&&(_fFecha.dia||_fFecha.conEntregados)))return false; // por defecto, ocultar los ya entregados (salvo al ver un día o la ruta de hoy)
     if(fPiloto&&String(d.pilotoId||'')!==fPiloto)return false;
     if(_fFecha&&!_fFecha.pasa(d,estadoEntrega(d)==='entregado'))return false;
     return true;
@@ -1994,7 +1995,11 @@ function renderDespachos(){
   $('#desp-kpis').innerHTML=k.map(x=>`<div class="kpi"><div class="ic ${x.ic}"><svg viewBox="0 0 24 24" stroke="currentColor">${x.svg}</svg></div><div class="k-lbl">${x.lbl}</div><div class="k-val num">${x.val}</div><div class="k-sub">${x.sub}</div></div>`).join('');
   // Paradas manuales pendientes: van en la misma tabla, dentro del grupo de
   // su piloto y en su orden de ruta (antes salían en un panel aparte).
-  const _parTabla=(!fEstado?(typeof paradasRuta!=='undefined'?paradasRuta:[]):[]).filter(p=>!p.hecha&&(!fPiloto||String(p.pilotoId||'')===fPiloto)&&(!_fFecha||_fFecha.pasa(p,false)));
+  const _parTabla=(!fEstado?(typeof paradasRuta!=='undefined'?paradasRuta:[]):[]).filter(p=>{
+    // Ruta de hoy: también las paradas COMPLETADAS hoy (no las que no se pudieron hacer, que siguen pendientes).
+    if(p.hecha)return !!(_fFecha&&_fFecha.conEntregados)&&!(p.hechaInfo&&p.hechaInfo.noHecha)&&fechaLocalDe(p.hechaFecha)===fechaHoyGT()&&(!fPiloto||String(p.pilotoId||'')===fPiloto);
+    return (!fPiloto||String(p.pilotoId||'')===fPiloto)&&(!_fFecha||_fFecha.pasa(p,false));
+  });
   _parTabla.forEach(p=>lista.push({_parada:p,pilotoId:p.pilotoId??null,ordenRuta:p.ordenRuta,numero:0}));
   // Agrupar por piloto: primero los "Sin asignar", luego cada piloto por
   // nombre; dentro de cada grupo, por orden de ruta y luego por número.
@@ -2049,7 +2054,9 @@ function renderDespachos(){
       const hora=p.horaLimite?`<span style="font-size:11px;font-weight:700;color:var(--warn);white-space:nowrap">⏰ antes de ${escHtml(p.horaLimite)}</span>`:'';
       const eta=p.eta?`<span style="font-size:11px;color:var(--muted);white-space:nowrap">🕐 llega ~${escHtml(p.eta)}</span>`:'';
       const _fallo=p.hechaInfo&&p.hechaInfo.noHecha;
-      const [pen,pec]=_fallo?['No se pudo hacer','b-danger']:(p.pilotoId==null?ESTADO_ENTREGA.sin:ESTADO_ENTREGA.asignado);
+      const _hecha=p.hecha&&!_fallo;
+      const [pen,pec]=_hecha?['Completada','b-ok']:_fallo?['No se pudo hacer','b-danger']:(p.pilotoId==null?ESTADO_ENTREGA.sin:ESTADO_ENTREGA.asignado);
+      const _hHecha=_hecha&&p.hechaFecha?(()=>{const t=fdatehora(p.hechaFecha);return fechaLocalDe(p.hechaFecha)===fechaHoyGT()?'hoy '+t.slice(11):t;})():'';
       return _enc+`<tr data-desp-grupo="${p.pilotoId==null?'_':p.pilotoId}"${_diasAtrasada(p)?' class="fila-atrasada"':''}>
         <td></td>
         <td class="num" style="font-weight:700;color:var(--green)">${p.ordenRuta!=null?'#'+p.ordenRuta:'—'}</td>
@@ -2058,8 +2065,8 @@ function renderDespachos(){
         <td style="color:var(--muted);font-size:12px;max-width:170px;white-space:normal">${p.direccion?escHtml(p.direccion):'—'}</td>
         <td class="num" style="color:var(--muted-2)">—</td>
         <td>${escHtml(_nomPil(p.pilotoId))}</td>
-        <td><span class="badge ${pec}">${pen}</span></td>
-        <td>${canAsignarPiloto()?_menuAccDesp('dropdsp-par-'+p.id,[...(p.pilotoId==null?[`<button class="act-primary" onclick="openEditarParada(${p.id})">👤 Asignar repartidor</button>`]:[]),`<button${p.pilotoId==null?'':' class="act-primary"'} onclick="paradaHecha(${p.id})">✓ Completar</button>`,`<button onclick="openEditarParada(${p.id})">✎ Editar</button>`,'<div class="act-sep"></div>',`<button class="act-danger" onclick="borrarParadaUI(${p.id})">✕ Borrar</button>`]):''}</td>
+        <td><span class="badge ${pec}">${pen}</span>${_hHecha?`<div style="font-size:11px;color:var(--muted);margin-top:3px;white-space:nowrap">🕐 ${_hHecha}</div>`:''}</td>
+        <td>${_hecha?`<span style="font-size:11.5px;color:var(--muted)">${escHtml([(p.hechaInfo&&p.hechaInfo.atendio)?'Atendió '+p.hechaInfo.atendio:'',(p.hechaInfo&&p.hechaInfo.resultado)||''].filter(Boolean).join(' · ')||'✓ Hecha')}</span>`:canAsignarPiloto()?_menuAccDesp('dropdsp-par-'+p.id,[...(p.pilotoId==null?[`<button class="act-primary" onclick="openEditarParada(${p.id})">👤 Asignar repartidor</button>`]:[]),`<button${p.pilotoId==null?'':' class="act-primary"'} onclick="paradaHecha(${p.id})">✓ Completar</button>`,`<button onclick="openEditarParada(${p.id})">✎ Editar</button>`,'<div class="act-sep"></div>',`<button class="act-danger" onclick="borrarParadaUI(${p.id})">✕ Borrar</button>`]):''}</td>
       </tr>`;
     }
     const est=estadoEntrega(d);const [en,ec]=ESTADO_ENTREGA[est];
