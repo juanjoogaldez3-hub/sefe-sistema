@@ -1252,6 +1252,25 @@ async function _ordenarPorCercania(docs,paradas){
 // Paradas manuales pendientes de un piloto.
 // Sólo las del día (sin fecha, hoy o atrasadas): las programadas para otro día
 // no entran al orden, la navegación ni a Mis entregas hasta que llegue su día.
+// Qué día de ruta se ordena desde Despachos, según el filtro de fecha:
+//  · "Mañana" o "Elegir un día…" → las de ESE día (programadas para ese día).
+//  · "Ruta de hoy" → las de hoy + atrasadas (como siempre).
+//  · "Todas las fechas" → hoy + atrasadas; si no hay nada, el próximo día
+//    que tenga entregas (así se puede ordenar lo que se facturó hoy para
+//    entregar mañana).
+// Devuelve {dia:null|'AAAA-MM-DD', docs, pars}.
+function _despManana(){const d=new Date(fechaHoyGT()+'T12:00:00');d.setDate(d.getDate()+1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function _rutaParaOrdenar(pid){
+  const v=($('#desp-fecha')||{}).value||'';
+  const docsP=docsDespachables().filter(d=>String(d.pilotoId||'')===String(pid)&&estadoEntrega(d)!=='entregado');
+  const parsP=(typeof paradasRuta!=='undefined'?paradasRuta:[]).filter(p=>String(p.pilotoId||'')===String(pid)&&!p.hecha);
+  const deDia=dia=>({dia,docs:docsP.filter(d=>_fechaProg(d)===dia),pars:parsP.filter(p=>_fechaProg(p)===dia)});
+  if(v==='manana'||v==='dia')return deDia(_despVehFecha());
+  const hoy={dia:null,docs:docsP.filter(d=>_delDia(d)),pars:parsP.filter(p=>_delDia(p))};
+  if(v==='hoy'||hoy.docs.length||hoy.pars.length)return hoy;
+  const futuras=[...docsP,...parsP].map(x=>_fechaProg(x)).filter(f=>f&&f>fechaHoyGT()).sort();
+  return futuras.length?deDia(futuras[0]):hoy;
+}
 function _paradasPiloto(pid){ return (typeof paradasRuta!=='undefined'?paradasRuta:[]).filter(p=>String(p.pilotoId||'')===String(pid)&&!p.hecha&&_delDia(p)); }
 // Desde Despachos: ordena la ruta por CERCANÍA PURA (de la más cercana a la más
 // lejana desde la bodega). Predecible e instantáneo. Para el orden inteligente
@@ -1259,9 +1278,9 @@ function _paradasPiloto(pid){ return (typeof paradasRuta!=='undefined'?paradasRu
 function ordenarCercaniaDespachos(pidArg){
   const fPiloto=(pidArg!=null&&pidArg!=='')?String(pidArg):(($('#desp-piloto')||{}).value||'');
   if(!fPiloto){toast('Elegí un piloto','Seleccioná un piloto en el filtro para ordenar su ruta.',false);return;}
-  const lista=docsDespachables().filter(d=>String(d.pilotoId||'')===fPiloto&&estadoEntrega(d)!=='entregado'&&_delDia(d));
-  const paradas=_paradasPiloto(fPiloto);
-  if(!lista.length&&!paradas.length){toast('Sin entregas','Ese piloto no tiene entregas ni paradas pendientes.',false);return;}
+  const _r=_rutaParaOrdenar(fPiloto);
+  const lista=_r.docs, paradas=_r.pars;
+  if(!lista.length&&!paradas.length){toast('Sin entregas','Ese piloto no tiene entregas ni paradas pendientes'+(_r.dia?' para el '+fdate(_r.dia+'T12:00:00'):'')+'.',false);return;}
   // ¿Cuántas tienen ubicación en el mapa? Solo esas se pueden ordenar por
   // cercanía; si faltan, avisar antes (si no, la única con pin queda #1).
   const _conPin=lista.filter(d=>{const c=clientes.find(x=>x.id===d.clienteId);return c&&c.lat!=null&&c.lng!=null;}).length+paradas.filter(p=>p.lat!=null&&p.lng!=null).length;
@@ -1839,8 +1858,11 @@ function asignarMasivo(){
       toast('✓ '+docs.length+' entregas asignadas',(pil?.nombre||'')+(porCercania?' · ordenando ruta…':''));
       if(porCercania){
         // Reordena TODA la ruta pendiente de ese piloto (async: Google + respaldo).
-        const rutaPiloto=docsDespachables().filter(d=>d.pilotoId===pid&&estadoEntrega(d)!=='entregado'&&_delDia(d));
-        _ordenarPorCercania(rutaPiloto,_paradasPiloto(pid)).then(({n,motor,tarde})=>{
+        // Si se asignaron para un día futuro (ej. mañana), se ordena la ruta de ESE día.
+        const _futuro=_fAm&&_fAm>fechaHoyGT();
+        const rutaPiloto=docsDespachables().filter(d=>d.pilotoId===pid&&estadoEntrega(d)!=='entregado'&&(_futuro?_fechaProg(d)===_fAm:_delDia(d)));
+        const _parsRuta=_futuro?(typeof paradasRuta!=='undefined'?paradasRuta:[]).filter(p=>String(p.pilotoId||'')===String(pid)&&!p.hecha&&_fechaProg(p)===_fAm):_paradasPiloto(pid);
+        _ordenarPorCercania(rutaPiloto,_parsRuta).then(({n,motor,tarde})=>{
           if(n){
             renderDespachos();
             if(typeof logAudit==='function')logAudit('Ruta optimizada','Motor: '+_motorLbl(motor)+' · '+n+' paradas'+(tarde?' · '+tarde+' fuera de hora':''));
@@ -2133,12 +2155,13 @@ window.renderDespachos=renderDespachos;
 let _ordRuta=null;
 function openOrdenRuta(pid){
   if(!canAsignarPiloto()){toast('Sin permiso','Solo Logística ordena las rutas',true);return;}
-  const docs=docsDespachables().filter(d=>String(d.pilotoId)===String(pid)&&estadoEntrega(d)!=='entregado'&&_delDia(d)).map(d=>({t:'d',o:d}));
-  const pars=_paradasPiloto(pid).map(p=>({t:'p',o:p}));
+  const _r=_rutaParaOrdenar(pid);
+  const docs=_r.docs.map(d=>({t:'d',o:d}));
+  const pars=_r.pars.map(p=>({t:'p',o:p}));
   const items=docs.concat(pars).sort((a,b)=>(a.o.ordenRuta??999)-(b.o.ordenRuta??999));
-  if(!items.length){toast('Sin pendientes','Ese piloto no tiene entregas ni paradas pendientes.',false);return;}
+  if(!items.length){toast('Sin pendientes','Ese piloto no tiene entregas ni paradas pendientes'+(_r.dia?' para el '+fdate(_r.dia+'T12:00:00'):'')+'.',false);return;}
   _ordRuta={pid,items};
-  openMod('↕ Ordenar ruta · '+escHtml(_nombreRepartidor(pid)||(pilotos.find(p=>p.id===pid)||{}).nombre||''),
+  openMod('↕ Ordenar ruta · '+escHtml(_nombreRepartidor(pid)||(pilotos.find(p=>p.id===pid)||{}).nombre||'')+(_r.dia?' · '+(_r.dia===_despManana()?'mañana':fdate(_r.dia+'T12:00:00')):''),
     `<p style="font-size:12.5px;color:var(--muted);margin-bottom:10px">Subí o bajá cada parada con las flechas. El #1 es la primera visita. Al guardar, el repartidor la ve en ese orden.</p><div id="ord-lista"></div>`,
     ()=>{
       const sel=_ordRuta; if(!sel)return;
