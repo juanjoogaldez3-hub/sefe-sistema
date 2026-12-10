@@ -2103,9 +2103,26 @@ function initCompra(){
 // Agrega un producto al carrito de compra por su id (usado por el autocomplete)
 function agregarCompraPorId(id){
   const p=productos.find(x=>x.id===id);if(!p)return;
-  const ex=compraCart.find(c=>c.id===p.id);
-  if(ex)ex.cantidad++;else compraCart.push({id:p.id,codigo:p.codigo,skuProveedor:p.skuProveedor||p.codigo,nombre:p.nombre,nombreProveedor:p.nombreProveedor||p.nombre,costo:p.costo||0,cantidad:1});
-  renderCompraForm();
+  if(!_agregarACompra(p))return;
+  renderCompraForm();_focoCantCompra(compraCart.findIndex(c=>c.id===p.id));
+}
+// Igual que en Nuevo pedido: el producto entra con cantidad 0 y no se puede
+// agregar otro (ni crear la compra) hasta poner su cantidad. Si ya está en la
+// compra, no se suma 1 a escondidas: se lleva a su cantidad para cambiarla.
+function _lineaCompraSinCant(){ return compraCart.findIndex(it=>!(Number(it.cantidad)>0)); }
+function _focoCantCompra(i){
+  setTimeout(()=>{const inp=document.querySelectorAll('#co-items .li')[i]?.querySelector('input[type=number]');if(inp){inp.focus();inp.select();}},30);
+}
+function _agregarACompra(p){
+  const i0=_lineaCompraSinCant();
+  if(i0>=0){
+    toast('Poné la cantidad primero','"'+(compraCart[i0].nombreProveedor||compraCart[i0].nombre)+'" está en 0. Escribí cuántos van antes de agregar otro producto.',true);
+    _focoCantCompra(i0);return false;
+  }
+  const ex=compraCart.findIndex(c=>c.id===p.id);
+  if(ex>=0){toast('Ya está en la compra','"'+(p.nombreProveedor||p.nombre)+'" ya está agregado: cambiá su cantidad.');_focoCantCompra(ex);return false;}
+  compraCart.push({id:p.id,codigo:p.codigo,skuProveedor:p.skuProveedor||p.codigo,nombre:p.nombre,nombreProveedor:p.nombreProveedor||p.nombre,costo:p.costo||0,cantidad:0});
+  return true;
 }
 window.agregarCompraPorId=agregarCompraPorId;
 function addCompraProducto(){
@@ -2117,9 +2134,9 @@ function addCompraProducto(){
     return `${sku} — ${nom}`===q||q.startsWith(sku)||q.includes(sku);});
   if(!p)p=buscarProducto(v);
   if(!p){toast('✗ Producto no encontrado','Buscá por Código, SKU proveedor o nombre',true);return;}
-  const ex=compraCart.find(c=>c.id===p.id);
-  if(ex)ex.cantidad++;else compraCart.push({id:p.id,codigo:p.codigo,skuProveedor:p.skuProveedor||p.codigo,nombre:p.nombre,nombreProveedor:p.nombreProveedor||p.nombre,costo:p.costo||0,cantidad:1});
-  inp.value='';renderCompraForm();
+  inp.value='';
+  if(!_agregarACompra(p))return;
+  renderCompraForm();_focoCantCompra(compraCart.findIndex(c=>c.id===p.id));
 }
 window.addCompraProducto=addCompraProducto;
 // Enter también agrega
@@ -2142,15 +2159,22 @@ function renderCompraForm(){
   $('#co-empty').style.display=compraCart.length?'none':'block';
   $('#co-items').innerHTML=compraCart.map((it,i)=>{const _p=productos.find(x=>x.id===it.id);const _esCaja=_p&&(_p.tipoEmpaque==='caja_unidad'||_p.tipoEmpaque==='caja');return `<div class="li">
     <div><div class="nm">${it.nombreProveedor||it.nombre}<span style="font-size:10px;color:var(--muted);font-weight:400"> · ${it.nombre}</span>${_esCaja?' <span class="badge b-info" style="font-size:9px">cantidad en CAJAS</span>':''}</div><div class="sk">SKU prov: ${it.skuProveedor||it.codigo}</div></div>
-    <input type="number" min="1" value="${it.cantidad}" oninput="updCompra(${i},'cantidad',this.value)" onblur="renderCompraForm()">
+    <input type="number" min="1" value="${it.cantidad}" placeholder="0" oninput="updCompra(${i},'cantidad',this.value)" onblur="renderCompraForm()"${Number(it.cantidad)>0?'':' style="border-color:var(--danger);background:#FDECEA"'}>
     <input type="number" min="0" step="0.01" value="${it.costo}" oninput="updCompra(${i},'costo',this.value)" onblur="renderCompraForm()">
     <div id="co-line-${i}" style="text-align:right;font-weight:600;grid-column:span 2" class="num">${money(it.cantidad*it.costo)}</div>
     <button class="x" onclick="rmCompra(${i})">×</button></div>`;}).join('');
   const total=compraCart.reduce((s,it)=>s+it.cantidad*it.costo,0);
   $('#co-tot').textContent=money(total);
-  $('#co-go').disabled=!compraCart.length;
+  _coGoEstado();
 }
-window.updCompra=(i,k,v)=>{compraCart[i][k]=Number(v)||0;const it=compraCart[i];const l=$('#co-line-'+i);if(l)l.textContent=money(it.cantidad*it.costo);const el=$('#co-tot');if(el)el.textContent=money(compraCart.reduce((s,x)=>s+x.cantidad*x.costo,0));};
+// El botón de crear queda apagado mientras falte alguna cantidad.
+function _coGoEstado(){
+  const b=$('#co-go');if(!b)return;
+  const falta=_lineaCompraSinCant()>=0;
+  b.disabled=!compraCart.length||falta;
+  b.title=falta?'Falta poner la cantidad de algún producto':'';
+}
+window.updCompra=(i,k,v)=>{compraCart[i][k]=Number(v)||0;const it=compraCart[i];const l=$('#co-line-'+i);if(l)l.textContent=money(it.cantidad*it.costo);const el=$('#co-tot');if(el)el.textContent=money(compraCart.reduce((s,x)=>s+x.cantidad*x.costo,0));if(k==='cantidad')_coGoEstado();};
 window.rmCompra=i=>{compraCart.splice(i,1);renderCompraForm();};
 // Toggle visual del checkbox compra especial
 $('#co-especial').onchange=()=>{
@@ -2166,6 +2190,7 @@ $('#co-go').onclick=async ()=>{
   const prov=proveedores.find(p=>p.id===Number($('#co-prov').value));
   if(!prov){toast('✗ Elegí un proveedor','No hay proveedor seleccionado para esta empresa',true);return;}
   // Multiempresa: los productos tienen que ser de la empresa del proveedor.
+  {const i0=_lineaCompraSinCant();if(i0>=0){toast('Falta una cantidad','"'+(compraCart[i0].nombreProveedor||compraCart[i0].nombre)+'" está en 0. Poné la cantidad o quitalo de la compra.',true);_focoCantCompra(i0);return;}}
   if(avisarCruceEmpresa(compraCart,prov.empresa||'SEFE','esta compra'))return;
   const total=compraCart.reduce((s,it)=>s+it.cantidad*it.costo,0);
   const fecha=$('#co-fecha').value?new Date($('#co-fecha').value+'T12:00:00').toISOString():new Date().toISOString();
