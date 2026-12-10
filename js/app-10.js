@@ -1316,7 +1316,7 @@ function desasignarMasivo(){
   const asignadas=[..._despSel].map(id=>documentos.find(d=>d.id===id)).filter(d=>d&&d.pilotoId!=null);
   if(!asignadas.length){toast('Nada que desasignar','Ninguna de las marcadas está asignada a un piloto.',false);return;}
   confirmar('Desasignar entregas','Vas a quitar el piloto y la ruta de '+asignadas.length+' entrega(s). Vuelven a "Sin asignar" (no se borran).','Desasignar',()=>{
-    asignadas.forEach(d=>{d.pilotoId=null;d.estadoEntrega='sin';d.ordenRuta=null;d.etaEntrega=null;if(typeof guardarDocumento==='function')guardarDocumento(d);});
+    asignadas.forEach(d=>{d.pilotoId=null;d.estadoEntrega='sin';d.ordenRuta=null;d.etaEntrega=null;d.preparacion=null;if(typeof guardarDocumento==='function')guardarDocumento(d);});
     logAudit('Entregas desasignadas (masivo)',asignadas.length+' entregas');
     _despSel.clear();renderDespachos();
     toast('✓ '+asignadas.length+' desasignada'+(asignadas.length!==1?'s':''),'Volvieron a Sin asignar.');
@@ -1422,7 +1422,7 @@ function desasignarDespacho(id){
   const d=documentos.find(x=>x.id===id); if(!d)return;
   if(!canAsignarPiloto()){toast('Sin permiso',null,true);return;}
   if(d.pilotoId==null){toast('No está asignada',null,false);return;}
-  d.pilotoId=null;d.estadoEntrega='sin';d.ordenRuta=null;d.etaEntrega=null;
+  d.pilotoId=null;d.estadoEntrega='sin';d.ordenRuta=null;d.etaEntrega=null;d.preparacion=null;
   if(typeof guardarDocumento==='function')guardarDocumento(d);
   logAudit('Entrega desasignada',(d.serie?d.serie+'-'+d.numeroDte:('PED-'+padn(d.numero))));
   renderDespachos();
@@ -1483,11 +1483,11 @@ function openParadaRuta(pidPre){
       if(docId){
         const d=documentos.find(x=>x.id===docId);
         if(!d){toast('No encontré el documento',null,true);return;}
-        d.paraDespacho=true; d.pilotoId=pid;
+        d.paraDespacho=true;
         d.fechaEntrega=$('#pr-fecha').value||null;
         const _nt=($('#pr-nota').value||'').trim(); if(_nt)d.notaEntrega=_nt;
-        if(pid==null){if(estadoEntrega(d)!=='entregado'){d.estadoEntrega='sin';d.ordenRuta=null;}}
-        else if(estadoEntrega(d)==='sin')d.estadoEntrega='asignado';
+        if(pid==null){d.pilotoId=null;if(estadoEntrega(d)!=='entregado'){d.estadoEntrega='sin';d.ordenRuta=null;d.preparacion=null;}}
+        else _asignarPilotoDoc(d,pid);
         if(typeof guardarDocumento==='function')await guardarDocumento(d);
         const pil=pid==null?'Sin asignar':(_nombreRepartidor(pid)||'');
         const ref=_prRefDoc(d), tipo=_prTipoDoc(d);
@@ -1794,6 +1794,28 @@ function borrarParadaUI(id){
   });
 }
 window.borrarParadaUI=borrarParadaUI;
+// Cambia el piloto de una entrega. Si pasa a OTRO piloto (ej. no se pudo
+// entregar y mañana la lleva otro), se "desprepara": vuelve a Asignado y se
+// borra el avance de preparación, para que el nuevo piloto la prepare y la
+// cargue él (su propio checklist y su "voy en ruta"). Se conserva el
+// historial de intentos fallidos. Devuelve true si la desprepare.
+function _asignarPilotoDoc(d,pid){
+  const antes=d.pilotoId;
+  d.pilotoId=pid;
+  if(pid==null)return false;
+  const est=estadoEntrega(d);
+  if(est==='sin'){d.estadoEntrega='asignado';return false;}
+  const cambio=antes!=null&&String(antes)!==String(pid);
+  if(cambio&&est!=='entregado'&&(est==='preparado'||est==='ruta'||d.preparacion)){
+    d.estadoEntrega='asignado'; d.preparacion=null; d.etaEntrega=null;
+    const ref=d.serie?d.serie+'-'+d.numeroDte:(typeof refPed==='function'?refPed(d):'PED-'+padn(d.numero));
+    const de=_nombreRepartidor(antes)||'otro piloto', a=_nombreRepartidor(pid)||'';
+    if(typeof logAudit==='function')logAudit('Entrega despreparada por cambio de piloto',ref+' · '+(d.clienteComercial||d.clienteNombre||'')+' · de '+de+' a '+a+' · estaba '+est);
+    return true;
+  }
+  return false;
+}
+window._asignarPilotoDoc=_asignarPilotoDoc;
 function asignarMasivo(){
   if(!canAsignarPiloto()){toast('Sin permiso','Solo Logística puede asignar entregas',true);return;}
   const docs=[..._despSel].map(id=>documentos.find(d=>d.id===id)).filter(Boolean);
@@ -1809,7 +1831,9 @@ function asignarMasivo(){
       const porCercania=hayBodega&&$('#am-cercania').checked;
       const pil=pilotos.find(p=>p.id===pid);
       const _fAm=$('#am-fecha').value||null;
-      docs.forEach(d=>{d.pilotoId=pid;d.fechaEntrega=_fAm;if(estadoEntrega(d)==='sin')d.estadoEntrega='asignado';if(typeof guardarDocumento==='function')guardarDocumento(d);});
+      let _desp=0;
+      docs.forEach(d=>{if(_asignarPilotoDoc(d,pid))_desp++;d.fechaEntrega=_fAm;if(typeof guardarDocumento==='function')guardarDocumento(d);});
+      if(_desp)setTimeout(()=>toast('↩ '+_desp+' vuelve'+(_desp!==1?'n':'')+' a preparar',(pil?.nombre||'El piloto')+' las tiene que preparar y cargar de nuevo'),1200);
       logAudit('Entregas asignadas (masivo)',docs.length+' entregas · Piloto: '+(pil?.nombre||'—')+(porCercania?' · por cercanía':''));
       _despSel.clear();closeMod();renderDespachos();
       toast('✓ '+docs.length+' entregas asignadas',(pil?.nombre||'')+(porCercania?' · ordenando ruta…':''));
@@ -1920,7 +1944,7 @@ function asignarGrupoZona(idx){
   const sel=$('#agr-pil'+idx);const pid=sel&&sel.value?Number(sel.value):null;
   if(!pid){toast('Elegí un piloto','Seleccioná a quién le toca este grupo.',false);return;}
   const pil=pilotos.find(p=>p.id===pid);
-  g.docs.forEach(d=>{d.pilotoId=pid;if(estadoEntrega(d)==='sin')d.estadoEntrega='asignado';if(typeof guardarDocumento==='function')guardarDocumento(d);});
+  g.docs.forEach(d=>{_asignarPilotoDoc(d,pid);if(typeof guardarDocumento==='function')guardarDocumento(d);});
   // Ordena por cercanía toda la ruta pendiente de ese piloto (incluye sus paradas).
   const rutaPil=docsDespachables().filter(d=>d.pilotoId===pid&&estadoEntrega(d)!=='entregado'&&_delDia(d));
   _ordenarCercaniaPura(rutaPil,_paradasPiloto(pid));
@@ -2568,10 +2592,11 @@ function asignarDespacho(id){
     ()=>{
       const pid=$('#dsp-piloto').value?Number($('#dsp-piloto').value):null;
       if(!pid){toast('Seleccioná un piloto',null,true);return;}
-      d.pilotoId=pid;d.ordenRuta=$('#dsp-orden').value?Number($('#dsp-orden').value):null;
+      const _desp=_asignarPilotoDoc(d,pid);
+      d.ordenRuta=$('#dsp-orden').value?Number($('#dsp-orden').value):null;
       d.fechaEntrega=$('#dsp-fecha').value||null; d.notaEntrega=($('#dsp-nota').value||'').trim();
-      if(estadoEntrega(d)==='sin')d.estadoEntrega='asignado';
       const pil=pilotos.find(p=>p.id===pid);
+      if(_desp)setTimeout(()=>toast('↩ Vuelve a preparar',(pil?.nombre||'El nuevo piloto')+' la tiene que preparar y cargar de nuevo'),1200);
       logAudit('Entrega asignada',docNum+' · '+(d.clienteComercial||d.clienteNombre)+' · Piloto: '+(pil?.nombre||'—')+(d.ordenRuta?' · Ruta #'+d.ordenRuta:''));
       closeMod();renderDespachos();
       toast('✓ Entrega asignada',(pil?.nombre||'')+(d.ordenRuta?' · ruta #'+d.ordenRuta:''));
