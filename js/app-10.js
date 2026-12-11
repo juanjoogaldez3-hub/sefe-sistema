@@ -2041,10 +2041,23 @@ function renderDespachos(){
   $('#desp-kpis').innerHTML=k.map(x=>`<div class="kpi"><div class="ic ${x.ic}"><svg viewBox="0 0 24 24" stroke="currentColor">${x.svg}</svg></div><div class="k-lbl">${x.lbl}</div><div class="k-val num">${x.val}</div><div class="k-sub">${x.sub}</div></div>`).join('');
   // Paradas manuales pendientes: van en la misma tabla, dentro del grupo de
   // su piloto y en su orden de ruta (antes salían en un panel aparte).
-  const _parTabla=(!fEstado?(typeof paradasRuta!=='undefined'?paradasRuta:[]):[]).filter(p=>{
-    // Ruta de hoy: también las paradas COMPLETADAS hoy (no las que no se pudieron hacer, que siguen pendientes).
-    if(p.hecha)return !!(_fFecha&&_fFecha.conEntregados)&&!(p.hechaInfo&&p.hechaInfo.noHecha)&&fechaLocalDe(p.hechaFecha)===fechaHoyGT()&&(!fPiloto||String(p.pilotoId||'')===fPiloto);
-    return (!fPiloto||String(p.pilotoId||'')===fPiloto)&&(!_fFecha||_fFecha.pasa(p,false));
+  // Estado de una parada para el filtro "Estado": no se preparan ni se
+  // cargan, así que solo son Sin asignar, Asignado o Entregado (completada).
+  const _estPar=p=>(p.hecha&&!(p.hechaInfo&&p.hechaInfo.noHecha))?'entregado':(p.pilotoId==null?'sin':'asignado');
+  const _parTabla=(typeof paradasRuta!=='undefined'?paradasRuta:[]).filter(p=>{
+    if(fPiloto&&String(p.pilotoId||'')!==fPiloto)return false;
+    if(fEstado&&_estPar(p)!==fEstado)return false;
+    if(p.hecha){
+      if(_estPar(p)!=='entregado')return false;
+      // Completadas: con "Entregado" se ven (según la fecha elegida); sin
+      // filtro de estado, solo en "Ruta de hoy" (las de hoy) o un día elegido.
+      const fh=fechaLocalDe(p.hechaFecha);
+      if(_fFecha&&_fFecha.dia)return fh===_fFecha.dia;
+      if(_fFecha&&_fFecha.conEntregados)return fh===fechaHoyGT();
+      if(_fFecha)return false;
+      return fEstado==='entregado';
+    }
+    return !_fFecha||_fFecha.pasa(p,false);
   });
   _parTabla.forEach(p=>lista.push({_parada:p,pilotoId:p.pilotoId??null,ordenRuta:p.ordenRuta,numero:0}));
   // Agrupar por piloto: primero los "Sin asignar", luego cada piloto por
