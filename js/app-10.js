@@ -3463,7 +3463,7 @@ async function renderCuadre(){
       const kind=(x.grupo==='efectivo'&&x.kind==='Efectivo')?'':x.kind;
       const linea2=[kind,x.ref,x.det].filter(Boolean).join(' · ');
       const chipE=x.estado?`<span class="cq2-est">${escHtml(x.estado)}</span>`:'';
-      return `<label class="cq2-it${x.recibido?' ok':''}${x.atraso&&!x.recibido?' late':''}${dis?' dis':''}">
+      return `<label class="cq2-it${x.recibido?' ok':''}${x.atraso&&!x.recibido?' late cq-atras':''}${dis?' dis':''}">
         <input type="checkbox" ${x.recibido?'checked':''} ${dis?'disabled':''} onchange="_cuadreMarcar('${x.key}',this.checked)"><span class="cq2-ck"></span>
         <span class="cq2-it-b">
           <span class="cq2-it-c">${escHtml(x.cli||x.titulo)}</span>
