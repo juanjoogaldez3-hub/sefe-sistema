@@ -803,6 +803,18 @@ async function guardarCobroRuta(c){
   }
 }
 
+// Quitar un cobro en ruta que NO se procesó (ej. la entrega se regresó porque
+// el cliente al final no pagó). La base solo lo permite si no está procesado
+// (migración 20261211170000). Devuelve true si se borró.
+async function borrarCobroRuta(id){
+  try{
+    const {data,error}=await sb.from('cobros_ruta').delete().eq('id',id).neq('estado','procesado').select('id');
+    if(error){console.error('No se pudo quitar el cobro en ruta:',error);return false;}
+    return Array.isArray(data)&&data.length>0;
+  }catch(e){console.error('No se pudo quitar el cobro en ruta:',e);return false;}
+}
+if(typeof window!=='undefined')window.borrarCobroRuta=borrarCobroRuta;
+
 async function guardarCompra(c){
   c.empresa = empresaDeProveedor(c.proveedorId) || c.empresa || 'SEFE'; // blindaje: la del proveedor
   const row = {

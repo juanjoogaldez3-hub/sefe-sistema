@@ -82,9 +82,17 @@ function regresarEntrega(id){
   const _cb=(typeof _cobroPendDe==='function')?_cobroPendDe(d.id):null;
   const _cbTxt=_cb?((_cb.modo==='cheque'?'cheque '+(_cb.cheque||'')+' ':'efectivo ')+money(_cb.monto)+(_cb.noRecibo?' · recibo '+_cb.noRecibo:'')):'';
   const aviso=(est==='entregado')
-    ? 'Vas a regresar '+ref+' a "Asignado".'+(_cb?' El cobro en ruta de esta entrega ('+_cbTxt+') se conserva: si se vuelve a entregar, se ACTUALIZA ese mismo cobro (no se duplica). Si al final el cliente no pagó, pedile a un administrador que lo quite.':' OJO: esto NO borra abonos que se hayan registrado — revisalos aparte si corresponde.')
+    ? 'Vas a regresar '+ref+' a "Asignado".'+(_cb?' Esta entrega tiene un cobro en ruta (<b>'+escHtml(_cbTxt)+'</b>). Si se vuelve a entregar, se ACTUALIZA ese mismo cobro (no se duplica).'
+        +'<label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;padding:9px 10px;border:1px solid var(--line-strong);border-radius:8px;cursor:pointer;color:var(--ink)"><input type="checkbox" id="reg-quitar-cobro" style="width:auto;margin-top:2px"> <span><b>El cliente NO pagó:</b> quitar ese cobro en ruta (el piloto no trae ese dinero).</span></label>'
+      :' OJO: esto NO borra abonos que se hayan registrado — revisalos aparte si corresponde.')
     : 'Vas a regresar '+ref+' a "Asignado" y se borra el avance de preparación.';
-  confirmar('Regresar entrega',aviso,'Regresar',()=>{
+  confirmar('Regresar entrega',aviso,'Regresar',async()=>{
+    // ¿Quitar el cobro de esta entrega? (el cliente al final no pagó)
+    if(_cb&&document.getElementById('reg-quitar-cobro')?.checked){
+      const ok=(typeof borrarCobroRuta==='function')?await borrarCobroRuta(_cb.id):false;
+      if(ok){const i=cobrosRuta.indexOf(_cb);if(i>=0)cobrosRuta.splice(i,1);logAudit('Cobro en ruta quitado',ref+' · '+(d.clienteComercial||d.clienteNombre)+' · '+_cbTxt+' · el cliente no pagó (entrega regresada)');}
+      else toast('No se pudo quitar el cobro','Revisá la conexión o pedile a un administrador. La entrega igual se regresa.',true);
+    }
     // Las entregas PARCIALES ya hechas (mercadería que el cliente sí recibió) se conservan.
     const _parcAnt=_parcialesDe(d);
     d.estadoEntrega='asignado'; d.preparacion=null; d.entregaInfo=_parcAnt.length?{parciales:_parcAnt}:null; d._evid=undefined; // la próxima entrega reemplaza firma/foto
