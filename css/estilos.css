@@ -1008,3 +1008,13 @@ tr.fila-atrasada>td:first-child{box-shadow:inset 3px 0 0 var(--danger)}
 .cq2-it{color:var(--ink);font-weight:400;text-transform:none;letter-spacing:0;margin:0;font-size:13px}
 .cq2-it.ok .cq2-it-c{color:var(--muted);font-weight:600}
 @media(max-width:600px){.cq2-txt-m{display:none}}
+/* Notas del cuadre */
+.cq2-nota-gen{background:#FFF9E6;border:1px solid #F0DFA6;border-radius:11px;padding:10px 12px;margin-bottom:14px}
+.cq2-nota-gen textarea{background:#fff;border-color:#EADBA6;margin:0;min-height:52px;font-size:13px}
+.cq2-nota-gen.ro div:not(.cq2-nota-h):not(.cq2-nota-st){font-size:13px;white-space:pre-wrap}
+.cq2-nota-h{font-size:12px;font-weight:700;color:#7A5A00;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+.cq2-nota-st{font-size:10.5px;font-weight:500;color:var(--muted-2);margin-left:auto}
+.cq2-nota-st.ok{color:var(--ok)}.cq2-nota-st.bad{color:var(--danger)}
+.cq2-nota-it{display:block;margin-top:5px;background:#FFF9E6;border:1px solid #F0DFA6;border-radius:7px;padding:5px 8px;font-size:12px;color:#5c4500;cursor:pointer;white-space:normal}
+.cq2-nota-it em{font-style:normal;color:#9a8550;font-size:11px}
+@media(max-width:600px){.cq2-pie-nota{order:2}.cq2-pie-nota .btn{width:100%;justify-content:center}}

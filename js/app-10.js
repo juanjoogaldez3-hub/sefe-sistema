@@ -3408,10 +3408,84 @@ async function _cuadreCargar(dia){
   _cuadresCargados=dia; _cuadresDia={};
   try{
     const {data,error}=await sb.from('cuadres_ruta').select('*').eq('fecha',dia);
-    if(error){_cuadresDia={_sinTabla:true};return;}
-    (data||[]).forEach(r=>{_cuadresDia[String(r.piloto_id)]=r;});
+    if(error){_cuadresDia={_sinTabla:true};}
+    else (data||[]).forEach(r=>{_cuadresDia[String(r.piloto_id)]=r;});
   }catch(e){_cuadresDia={_sinTabla:true};}
+  await _cqNotasCargar(dia);
 }
+// ── Notas del cuadre (tabla cuadre_notas) ──
+// Por cosa (item_key, la acompaña si pasa al día siguiente) y general del
+// repartidor ese día (item_key ''). Se leen las de los últimos 60 días.
+let _cqNotas={item:{},gen:{}};
+async function _cqNotasCargar(dia){
+  _cqNotas={item:{},gen:{}};
+  try{
+    const d=new Date(dia+'T12:00:00');d.setDate(d.getDate()-60);
+    const desde=d.toISOString().slice(0,10);
+    const {data,error}=await sb.from('cuadre_notas').select('*').gte('fecha',desde).lte('fecha',dia);
+    if(error)return;
+    (data||[]).forEach(n=>{
+      if(n.item_key)_cqNotas.item[n.piloto_id+'|'+n.item_key]=n;
+      else _cqNotas.gen[n.piloto_id+'|'+String(n.fecha).slice(0,10)]=n;
+    });
+  }catch(e){}
+}
+async function _cqNotaGuardar(pid,fecha,key,texto){
+  const k=key||'';
+  const mapa=k?_cqNotas.item:_cqNotas.gen, id=k?(pid+'|'+k):(pid+'|'+fecha);
+  const prev=mapa[id];
+  const row={piloto_id:Number(pid),fecha,item_key:k,nota:texto,por:currentUser,el:new Date().toISOString()};
+  try{
+    let r;
+    if(prev&&prev.id){
+      if(!texto)r=await sb.from('cuadre_notas').delete().eq('id',prev.id);
+      else r=await sb.from('cuadre_notas').update({nota:texto,por:currentUser,el:row.el}).eq('id',prev.id).select().single();
+    }else{
+      if(!texto)return true;
+      r=await sb.from('cuadre_notas').insert(row).select().single();
+      if(r.error&&r.error.code==='23505'){ // otra persona la creó recién: se actualiza esa
+        let q=sb.from('cuadre_notas').select('id').eq('piloto_id',row.piloto_id).eq('item_key',k); if(!k)q=q.eq('fecha',fecha);
+        const ya=await q.limit(1); const yid=ya.data&&ya.data[0]&&ya.data[0].id;
+        if(yid)r=await sb.from('cuadre_notas').update({nota:texto,por:currentUser,el:row.el}).eq('id',yid).select().single();
+      }
+    }
+    if(r&&r.error){console.error('Nota del cuadre no guardada:',r.error);return false;}
+    if(!texto)delete mapa[id]; else mapa[id]=(r&&r.data)||Object.assign({},prev||{},row);
+    return true;
+  }catch(e){console.error('Nota del cuadre no guardada:',e);return false;}
+}
+// Nota por cosa: ventanita para escribirla / cambiarla / borrarla.
+function _cqNotaItem(pid,key){
+  const it=_cuadreItems(pid,_cuadreFecha).find(x=>x.key===key); if(!it)return;
+  const n=_cqNotas.item[pid+'|'+key];
+  openMod('📝 Nota · '+(it.cli||it.titulo),
+    `<p style="font-size:12px;color:var(--muted);margin:0 0 10px">${escHtml([it.kind,it.ref].filter(Boolean).join(' · '))}${it.monto?' · '+money(it.monto):''}</p>
+     <textarea id="cqn-txt" rows="3" style="resize:vertical" placeholder="Ej. el cheque viene sin firma · la contraseña está mojada, pedir copia">${escHtml(n?n.nota:'')}</textarea>
+     ${n?`<div style="font-size:11px;color:var(--muted-2);margin-top:6px">Última vez: ${escHtml(n.por||'')} · ${escHtml(fdatehora(n.el))}</div>`:''}
+     <div class="note n-danger" id="cqn-err" style="display:none;margin:10px 0 0"><span></span></div>`,
+    async()=>{
+      const t=($('#cqn-txt').value||'').trim();
+      const ok=await _cqNotaGuardar(pid,_cuadreFecha,key,t);
+      if(!ok){const e=$('#cqn-err');e.style.display='flex';e.querySelector('span').textContent='No se pudo guardar la nota. Revisá tu conexión.';return;}
+      logAudit(t?'Cuadre: nota':'Cuadre: nota borrada',(it.cli||'')+' · '+(it.ref||it.kind||'')+(t?' · '+t:''));
+      closeMod();renderCuadre();
+    });
+  const b=$('#m-save');if(b)b.textContent=n?'Guardar nota':'Agregar nota';
+  setTimeout(()=>{const t=$('#cqn-txt');if(t){t.focus();t.setSelectionRange(t.value.length,t.value.length);}},60);
+}
+// Nota general del cuadre: se guarda sola al dejar de escribir.
+let _cqNotaGenT=null;
+function _cqNotaGenInput(pid){
+  const st=document.getElementById('cq-nota-st'); if(st){st.textContent='Guardando…';st.className='cq2-nota-st';}
+  clearTimeout(_cqNotaGenT);
+  _cqNotaGenT=setTimeout(async()=>{
+    const t=((document.getElementById('cq-nota')||{}).value||'').trim();
+    const ok=await _cqNotaGuardar(pid,_cuadreFecha,'',t);
+    const st2=document.getElementById('cq-nota-st');
+    if(st2){st2.textContent=ok?'✓ Guardada':'⚠ No se guardó';st2.className='cq2-nota-st '+(ok?'ok':'bad');}
+  },900);
+}
+Object.assign(window,{_cqNotaItem,_cqNotaGenInput});
 async function renderCuadre(){
   const box=document.getElementById('cuadre-body'); if(!box)return;
   if(!_cuadreFecha)_cuadreFecha=fechaHoyGT();
@@ -3468,9 +3542,10 @@ async function renderCuadre(){
         <span class="cq2-it-b">
           <span class="cq2-it-c">${escHtml(x.cli||x.titulo)}</span>
           <span class="cq2-it-d">${escHtml(linea2)}${x.atraso&&!x.recibido?` · <b class="cq2-late">⚠ atrasado, ${_haceDias(x.atraso)}</b>`:''}</span>
+          ${(()=>{const n=_cqNotas.item[sel.id+'|'+x.key];return n&&n.nota?`<span class="cq2-nota-it" onclick="event.preventDefault();event.stopPropagation();_cqNotaItem('${sel.id}','${x.key}')">📝 ${escHtml(n.nota)} <em>· ${escHtml(n.por||'')}</em></span>`:'';})()}
         </span>
         <span class="cq2-it-r">${x.monto?`<b class="num">${money(x.monto)}</b>`:''}${chipE}</span>
-        <span class="cq2-it-a">${x.grupo==='contrasena'&&x.docId?_cqRecContraBtn(x.docId):''}${(!x.recibido&&typeof openRecordatorio==='function')?`<button type="button" class="cq2-ic" title="Crear un recordatorio de esto (quedó pendiente)" onclick="event.preventDefault();event.stopPropagation();_cuadreRecordatorio('${sel.id}','${x.key}')">📌</button>`:''}</span>
+        <span class="cq2-it-a">${puede&&!_cqNotas.item[sel.id+'|'+x.key]?`<button type="button" class="cq2-ic" title="Agregar una nota a esta entrega" onclick="event.preventDefault();event.stopPropagation();_cqNotaItem('${sel.id}','${x.key}')">📝</button>`:''}${x.grupo==='contrasena'&&x.docId?_cqRecContraBtn(x.docId):''}${(!x.recibido&&typeof openRecordatorio==='function')?`<button type="button" class="cq2-ic" title="Crear un recordatorio de esto (quedó pendiente)" onclick="event.preventDefault();event.stopPropagation();_cuadreRecordatorio('${sel.id}','${x.key}')">📌</button>`:''}</span>
       </label>`;
     };
     const grupos=_CUADRE_GRUPOS.map(([g,lbl])=>{const xs=its.filter(x=>x.grupo===g); if(!xs.length)return '';
@@ -3493,6 +3568,10 @@ async function renderCuadre(){
         ${cerr?`<div class="note n-ok" style="margin:0 0 12px"><span>✓ Cuadre cerrado por <b>${escHtml(cerr.cerrado_por||'')}</b> el ${escHtml(fdatehora(cerr.cerrado_el))}${cerr.efectivo_contado!=null?` · efectivo contado ${money(cerr.efectivo_contado)}`:''}${Number(cerr.diferencia)?` · <b style="color:var(--danger)">${Number(cerr.diferencia)>0?'sobraron':'faltaron'} ${money(Math.abs(cerr.diferencia))}</b>`:' · cuadró'}${cerr.nota?' · '+escHtml(cerr.nota):''}${(()=>{const ra=(cerr.resumen&&Array.isArray(cerr.resumen.reaperturas))?cerr.resumen.reaperturas:[];if(!ra.length)return '';const u=ra[ra.length-1];return `<br><span style="font-size:12px">↺ Se reabrió ${ra.length===1?'1 vez':ra.length+' veces'} · la última, ${escHtml(u.por||'')}: ${escHtml(u.motivo||'')}${u.antes&&Number(u.antes.diferencia)?` (antes ${Number(u.antes.diferencia)>0?'sobraban':'faltaban'} ${money(Math.abs(u.antes.diferencia))})`:''}</span>`;})()}</span></div>`:''}
         ${cerr&&puede?`<div style="margin:-4px 0 12px"><button class="btn btn-ghost btn-sm" onclick="reabrirCuadre('${sel.id}')" title="Volver a abrir el cuadre para corregir lo marcado o el efectivo contado">↺ Reabrir cuadre</button></div>`:''}
         ${(!cerr&&sel.row&&_cuadreReabierto(sel.row))?(()=>{const ra=sel.row.resumen.reabierto;return `<div class="note n-warn" style="margin:0 0 12px"><span>↺ Cuadre <b>reabierto</b> por <b>${escHtml(ra.por||'')}</b> el ${escHtml(fdatehora(ra.fecha))} · motivo: ${escHtml(ra.motivo||'')}<br><span style="font-size:12px">Antes lo había cerrado ${escHtml(ra.antes?.cerrado_por||'')}${ra.antes&&Number(ra.antes.diferencia)?` (${Number(ra.antes.diferencia)>0?'sobraron':'faltaron'} ${money(Math.abs(ra.antes.diferencia))})`:' (cuadró)'}. Corregí lo que haga falta y cerralo de nuevo.</span></span></div>`;})():''}
+        ${(()=>{const ng=_cqNotas.gen[sel.id+'|'+dia];const txt=ng?ng.nota:((cerr&&cerr.nota)||'');
+          if(cerr||!puede)return txt?`<div class="cq2-nota-gen ro"><div class="cq2-nota-h">📝 Nota del cuadre</div><div>${escHtml(txt)}</div>${ng?`<div class="cq2-nota-st">${escHtml(ng.por||'')} · ${escHtml(fdatehora(ng.el))}</div>`:''}</div>`:'';
+          return `<div class="cq2-nota-gen"><div class="cq2-nota-h">📝 Nota del cuadre <span id="cq-nota-st" class="cq2-nota-st">${ng?'✓ Guardada · '+escHtml(ng.por||''):'se guarda sola'}</span></div>
+            <textarea id="cq-nota" rows="2" placeholder="Comentarios generales de este cuadre. Ej. llegó a las 7 pm, faltó la boleta de BI" oninput="_cqNotaGenInput('${sel.id}')">${escHtml(txt)}</textarea></div>`;})()}
         ${kpis}
         ${its.length?`<div class="cq2-filtro"><button type="button" class="${soloP?'':'on'}" onclick="_cuadreFiltro(false)">Todo (${its.length})</button><button type="button" class="${soloP?'on':''}" onclick="_cuadreFiltro(true)">Pendientes (${pend})</button></div>`:''}
         ${grupos||'<div class="empty">Nada que entregar.</div>'}
@@ -3502,8 +3581,7 @@ async function renderCuadre(){
         <div class="cq2-pie-ef"><label>Efectivo que entrega (contado)</label>
           <div class="cq2-pie-row"><input type="number" step="0.01" id="cq-contado" value="${esperadoEf.toFixed(2)}" oninput="_cuadreDif(${esperadoEf})"><span id="cq-dif" class="cq2-dif"></span></div>
           <div class="cq2-pie-s">Esperado en mano: <b>${money(esperadoEf)}</b></div></div>
-        <div class="cq2-pie-nota"><label>Nota <span style="font-weight:400;color:var(--muted-2)">(opcional)</span></label>
-          <div class="cq2-pie-row"><input id="cq-nota" placeholder="Ej. faltó la contraseña de ECOVIS, la trae mañana"><button type="button" class="btn btn-ghost btn-sm" title="Crear un recordatorio con esta nota" onclick="_cuadreRecordatorio('${sel.id}')">📌</button></div></div>
+        <div class="cq2-pie-nota"><button type="button" class="btn btn-ghost btn-sm" title="Crear un recordatorio con la nota del cuadre" onclick="_cuadreRecordatorio('${sel.id}')">📌 Recordatorio</button></div>
         <button class="btn btn-primary cq2-cerrar" onclick="cerrarCuadre('${sel.id}')">✓ Cerrar cuadre${pend?`<small>${pend} sin marcar</small>`:''}</button>
       </div>`:''}`;
   }

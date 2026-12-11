@@ -216,6 +216,16 @@
       },
       vistas: ['cuadre', 'panel'],
     },
+    cuadre_notas: {
+      // Notas del cuadre: se releen; si alguien está escribiendo la nota
+      // general, no se redibuja (para no quitarle lo que escribe).
+      propio: () => {
+        try { if (typeof _cuadresCargados !== 'undefined') _cuadresCargados = null; } catch (e) {}
+        const a = document.activeElement;
+        return !(a && (a.id === 'cq-nota' || a.id === 'cqn-txt'));
+      },
+      vistas: ['cuadre'],
+    },
     pedidos_web: {
       // Pedidos de la tienda en línea: se parcha la lista del módulo (si ya
       // se cargó) y se actualiza el contador del menú.
