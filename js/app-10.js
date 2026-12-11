@@ -2958,7 +2958,7 @@ function corteCajaHTML(entregas,pid,propia){
   const contrasenas=[],credito=[];
   entregadasHoy.forEach(d=>{const ei=d.entregaInfo||{};const dn=d.serie?d.serie+'-'+d.numeroDte:'PED-'+padn(d.numero);
     if(ei.modoPago==='contrasena')contrasenas.push({dn,cliente:d.clienteComercial||d.clienteNombre,contra:ei.contrasena});
-    else if(ei.modoPago==='credito')credito.push({dn,cliente:d.clienteComercial||d.clienteNombre,recibe:ei.recibe});
+    else if(ei.modoPago==='credito'||ei.modoPago==='pagada')credito.push({dn:dn+(ei.modoPago==='pagada'?' (ya pagada)':''),cliente:d.clienteComercial||d.clienteNombre,recibe:ei.recibe});
   });
   if(!cobrosHoy.length&&!contrasenas.length&&!credito.length)return '';
   // Totales: sólo lo cobrado HOY (lo atrasado sin depositar se lista aparte).
@@ -3008,7 +3008,7 @@ const _EVID_TIPOS={
   entregado:['Entregada','b-ok'], parcial:['Entrega parcial','b-warn'], noentregado:['No se entregó','b-danger'],
   parada:['Parada hecha','b-info'], paradano:['Parada no hecha','b-danger']
 };
-const _evidPago=ei=>({efectivo:'Efectivo '+money(ei.monto||0)+(ei.noRecibo?' · recibo '+ei.noRecibo:''),cheque:'Cheque '+(ei.cheque||'')+' '+money(ei.monto||0)+(ei.noRecibo?' · recibo '+ei.noRecibo:''),contrasena:'Contraseña '+(ei.contrasena||''),credito:'A crédito',prestamo:'Instalación (préstamo)'}[ei.modoPago]||(ei.modo==='masivo'?'Marcada entregada en bloque':''));
+const _evidPago=ei=>({efectivo:'Efectivo '+money(ei.monto||0)+(ei.noRecibo?' · recibo '+ei.noRecibo:''),cheque:'Cheque '+(ei.cheque||'')+' '+money(ei.monto||0)+(ei.noRecibo?' · recibo '+ei.noRecibo:''),contrasena:'Contraseña '+(ei.contrasena||''),credito:'A crédito',pagada:'Ya estaba pagada',prestamo:'Instalación (préstamo)'}[ei.modoPago]||(ei.modo==='masivo'?'Marcada entregada en bloque':''));
 function _evidFechaLocal(iso){ try{ return fechaLocalDe(iso); }catch(e){ return String(iso||'').slice(0,10); } }
 function _evidDefaults(){
   const hoy=fechaHoyGT(); const d=new Date(hoy+'T12:00:00'); d.setDate(d.getDate()-6);
@@ -3347,8 +3347,8 @@ function _cuadreItems(pid,dia){
     const ei=d.entregaInfo; if(!ei)return;
     const cli=d.clienteComercial||d.clienteNombre||'';
     if(d.estadoEntrega==='entregado'&&(enDia(ei.fecha)||arrastra(ei.fecha,ei.cuadreRec))&&nombres.has(ei.piloto)){
-      const g={contrasena:'contrasena',credito:'firmada',prestamo:'firmada'}[ei.modoPago];
-      if(g)items.push({grupo:g,key:'d'+d.id,docId:d.id,where:'final',titulo:(g==='contrasena'?'Contraseña '+(ei.contrasena||''):(ei.modoPago==='prestamo'?'Nota de préstamo firmada':'Factura firmada (crédito)'))+' · '+refDoc(d),sub:cli+(ei.recibe?' · recibió '+ei.recibe:'')+delTxt(ei.fecha),recibido:!!ei.cuadreRec,desde:fechaLocalDe(ei.fecha)});
+      const g={contrasena:'contrasena',credito:'firmada',prestamo:'firmada',pagada:'firmada'}[ei.modoPago];
+      if(g)items.push({grupo:g,key:'d'+d.id,docId:d.id,where:'final',titulo:(g==='contrasena'?'Contraseña '+(ei.contrasena||''):(ei.modoPago==='prestamo'?'Nota de préstamo firmada':(ei.modoPago==='pagada'?'Factura firmada (ya pagada)':'Factura firmada (crédito)')))+' · '+refDoc(d),sub:cli+(ei.recibe?' · recibió '+ei.recibe:'')+delTxt(ei.fecha),recibido:!!ei.cuadreRec,desde:fechaLocalDe(ei.fecha)});
     }
     (Array.isArray(ei.parciales)?ei.parciales:[]).forEach((p,i)=>{
       if((enDia(p.fecha)||arrastra(p.fecha,p.cuadreRec))&&nombres.has(p.piloto))items.push({grupo:'firmada',key:'p'+d.id+'_'+i,docId:d.id,where:'parcial',idx:i,titulo:'Copia firmada (entrega parcial) · '+refDoc(d),sub:cli+(p.recibe?' · recibió '+p.recibe:'')+delTxt(p.fecha),recibido:!!p.cuadreRec,desde:fechaLocalDe(p.fecha)});

@@ -465,6 +465,13 @@ function noEntregadoTxt(d){
   return `<div style="margin-top:3px;font-size:11.5px;font-weight:600;color:var(--danger)">✕ No se entregó: ${escHtml(ne.motivo||'')}${ne.comentario?' — '+escHtml(ne.comentario):''}<span style="font-weight:400;color:var(--muted)"> · ${escHtml(f||'')}${ne.piloto?' · '+escHtml(ne.piloto):''}</span></div>`;
 }
 window.noEntregadoTxt=noEntregadoTxt;
+// ¿La factura ya está pagada completa ANTES de entregarse? (pago por
+// adelantado, transferencia…). Entonces el piloto no cobra nada: solo
+// entrega, pide la firma y trae la copia firmada al Cuadre.
+function _yaPagada(d){
+  return !!d && d.tipoDoc!=='prestamo' && Number(d.totales&&d.totales.total)>0 && typeof arInfo==='function' && arInfo(d).saldo<=0.001;
+}
+window._yaPagada=_yaPagada;
 function marcarEntregado(id){
   _entregaPago='efectivo';_firmaVacia=true;_curEntregaId=id;
   const d=documentos.find(x=>x.id===id);if(!d)return;
@@ -473,9 +480,12 @@ function marcarEntregado(id){
   // Nota de préstamo: es equipo prestado (instalación), no se cobra. Se pide
   // solo la prueba de entrega (firma + quién recibió + foto opcional).
   const _esPrest=d.tipoDoc==='prestamo';
+  const _pagada=!_esPrest&&_yaPagada(d);
   openMod((_esPrest?'Confirmar instalación · ':'Confirmar entrega · ')+(_esPrest?refPed(d):docNum),`
     <p style="font-size:12.5px;color:var(--muted);margin-bottom:6px">${d.clienteComercial||d.clienteNombre}</p>
     ${_esPrest?`<p style="font-size:13px;margin-bottom:14px">Nota de préstamo · equipo propiedad de la empresa. <b>No se cobra.</b> El cliente firma de recibido.</p>`:
+    _pagada?`<p style="font-size:13px;margin-bottom:10px">Total: <b>${money(d.totales.total)}</b></p>
+      <div class="note n-ok" style="margin-bottom:14px"><svg viewBox="0 0 24 24"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="10"/></svg><span><b>Esta factura ya está pagada.</b> No cobres nada: solo entregá, pedí la firma y traé la copia firmada al cuadre.</span></div>`:
     `<p style="font-size:13px;margin-bottom:14px">Total: <b>${money(d.totales.total)}</b>${saldo<d.totales.total?` · Saldo pendiente: <b>${money(saldo)}</b>`:''}</p>`}
     ${(!_esPrest&&(d.items||[]).length)?`<div style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px dashed var(--line-strong)">
       ${_parcialesDe(d).length?`<div class="note" style="margin:0 0 10px;background:#fff4e0;border-color:#f0d29a;color:#7a4a07"><span>Ya hubo ${_parcialesDe(d).length} entrega(s) parcial(es). Faltan: <b>${escHtml(_faltanTxt(d))}</b></span></div>`:''}
@@ -493,7 +503,7 @@ function marcarEntregado(id){
         <div id="ent-parcial-res" style="font-size:12.5px;margin-top:8px"></div>
       </div>
     </div>`:''}
-    <div style="${_esPrest?'display:none':''}">
+    <div style="${(_esPrest||_pagada)?'display:none':''}">
     <label>¿Cómo se resolvió el pago?</label>
     <div class="pay-opt" id="pay-opt">
       <div class="pay-btn on" data-pago="efectivo" onclick="selPago('efectivo')"><span class="pi">💵</span>Efectivo</div>
@@ -517,7 +527,7 @@ function marcarEntregado(id){
     <div class="note n-danger" id="ent-err" style="display:none;margin-bottom:0"><svg viewBox="0 0 24 24"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg><span></span></div>`,
     ()=>confirmarEntrega(id));
   _fotoEntrega=null; _entModo='todo';
-  if(_esPrest)_entregaPago='prestamo'; else selPago('efectivo',saldo);
+  if(_esPrest)_entregaPago='prestamo'; else if(_pagada)_entregaPago='pagada'; else selPago('efectivo',saldo);
   // Si se cargó solo una parte, la ventana arranca en "Solo una parte".
   if(!_esPrest&&_prepDe(d).parcial)_entTodo('parcial');
   setTimeout(initFirma,50);
@@ -733,7 +743,7 @@ async function confirmarEntrega(id){
   }
   d.estadoEntrega='entregado';
   d.entregaInfo=entregaInfo;
-  const resumenPago={efectivo:'Efectivo '+money(entregaInfo.monto||0)+' · Recibo '+(entregaInfo.noRecibo||''),cheque:'Cheque '+money(entregaInfo.monto||0)+' · Recibo '+(entregaInfo.noRecibo||''),contrasena:'Contraseña '+entregaInfo.contrasena,credito:'A crédito',prestamo:'Instalación (equipo en préstamo)'}[tipo]+' · recibió '+recibe;
+  const resumenPago={pagada:'Ya estaba pagada (sin cobro)',efectivo:'Efectivo '+money(entregaInfo.monto||0)+' · Recibo '+(entregaInfo.noRecibo||''),cheque:'Cheque '+money(entregaInfo.monto||0)+' · Recibo '+(entregaInfo.noRecibo||''),contrasena:'Contraseña '+entregaInfo.contrasena,credito:'A crédito',prestamo:'Instalación (equipo en préstamo)'}[tipo]+' · recibió '+recibe;
   logAudit('Entrega confirmada',docNum+' · '+(d.clienteComercial||d.clienteNombre)+' · '+resumenPago);
   closeMod();renderMisEntregas();
   toast('✓ Entrega confirmada',resumenPago);
@@ -771,7 +781,7 @@ function marcarEntregadoGrupo(cliId){
       ${docs.map(d=>{const pr=d.tipoDoc==='prestamo';return `<label style="display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer;font-size:13px">
         <input type="checkbox" class="grp-chk" data-id="${d.id}" checked onchange="_grpRefrescar()" style="width:17px;height:17px;flex:none">
         <span style="flex:1;min-width:0"><b>${escHtml(_grpRef(d))}</b> · ${_grpTipo[d.tipoDoc]||''}${typeof _parcialesDe==='function'&&_parcialesDe(d).length?' · <span style="color:var(--warn)">faltaba una parte</span>':''}</span>
-        <span class="num" style="font-weight:600">${pr?'no se cobra':money(arInfo(d).saldo)}</span></label>`;}).join('')}
+        <span class="num" style="font-weight:600">${pr?'no se cobra':(_yaPagada(d)?'<span style="color:var(--ok)">✓ ya pagada</span>':money(arInfo(d).saldo))}</span></label>`;}).join('')}
     </div>
     <div style="font-size:11.5px;color:var(--muted);margin-bottom:14px">¿Alguno no se entrega o va solo una parte? Desmarcalo y entregalo aparte desde su tarjeta.</div>
     <div id="grp-pago-wrap">
@@ -798,12 +808,12 @@ function marcarEntregadoGrupo(cliId){
     <div class="note n-danger" id="ent-err" style="display:none;margin-bottom:0"><span></span></div>`,
     ()=>confirmarEntregaGrupo());
   const sv=document.getElementById('m-save'); if(sv)sv.textContent='✓ Confirmar entrega';
-  _grpPago('efectivo');
+  _grpPagoTipo='efectivo'; _grpRefrescar(); // oculta el pago si todas ya están pagadas
   setTimeout(initFirma,50);
 }
 window.marcarEntregadoGrupo=marcarEntregadoGrupo;
 // Los que se cobran (facturas y NE); las NP no se cobran.
-function _grpCobrables(){return _grpSel().filter(d=>d.tipoDoc!=='prestamo');}
+function _grpCobrables(){return _grpSel().filter(d=>d.tipoDoc!=='prestamo'&&!_yaPagada(d));}
 function _grpPago(tipo){
   // Conservar lo ya escrito al cambiar de forma de pago
   const prev={}; document.querySelectorAll('.grp-monto').forEach(i=>prev[i.dataset.id]=i.value);
@@ -850,8 +860,10 @@ async function confirmarEntregaGrupo(){
   if(!recibe)return fallo('Indicá quién recibió');
   const obs=$('#ent-obs')?.value.trim()||'';
   const fecha=new Date().toISOString();
-  const cob=docs.filter(d=>d.tipoDoc!=='prestamo');
-  const tipo=cob.length?_grpPagoTipo:'prestamo';
+  // Las ya pagadas no se cobran (solo se entregan y traen la copia firmada).
+  const _pag=new Set(docs.filter(_yaPagada).map(d=>d.id));
+  const cob=docs.filter(d=>d.tipoDoc!=='prestamo'&&!_pag.has(d.id));
+  const tipo=cob.length?_grpPagoTipo:(_pag.size?'pagada':'prestamo');
   let recibo='',cheque='',banco='',contra='',fprom=null; const montos={};
   if(tipo==='efectivo'||tipo==='cheque'){
     let tot=0;
@@ -875,16 +887,17 @@ async function confirmarEntregaGrupo(){
   const cobros=[]; let fotoFallo=false;
   for(const d of docs){
     const esPr=d.tipoDoc==='prestamo';
-    let modo=esPr?'prestamo':tipo;
+    const esPag=_pag.has(d.id);
+    let modo=esPr?'prestamo':(esPag?'pagada':tipo);
     const ei={fecha,piloto:currentUser,observacion:obs,modoPago:modo,recibe,grupo:refs};
-    if(!esPr&&(tipo==='efectivo'||tipo==='cheque')){
+    if(!esPr&&!esPag&&(tipo==='efectivo'||tipo==='cheque')){
       const m=montos[d.id]||0;
       if(m>0){
         ei.monto=m; ei.noRecibo=recibo; if(tipo==='cheque'){ei.cheque=cheque;ei.banco=banco;}
         cobros.push({id:cobroRutaN++,docId:d.id,docNum:_grpRef(d),cliente:d.clienteComercial||d.clienteNombre,
           monto:m,modo:tipo,noBoleta:'',noRecibo:recibo,cheque,banco,piloto:currentUser,fecha,estado:'cobrado',empresa:d.empresa||empresaParaNuevo(),_nuevo:true});
       }else ei.modoPago='credito'; // monto 0 → esa queda a crédito
-    }else if(!esPr&&tipo==='contrasena'){ei.contrasena=contra;ei.fechaPromesa=fprom;}
+    }else if(!esPr&&!esPag&&tipo==='contrasena'){ei.contrasena=contra;ei.fechaPromesa=fprom;}
     const _ev={firma,foto,recibe,registradoPor:currentUser,registradoEl:fecha};
     const ok=(typeof guardarEvidenciaEntrega==='function')?await guardarEvidenciaEntrega(d.id,_ev):false;
     if(ok){ei.evidencia=true;ei.conFoto=!!foto;d._evid={firma,foto,recibe};}
@@ -898,7 +911,7 @@ async function confirmarEntregaGrupo(){
   }
   cobros.forEach(c=>cobrosRuta.push(c));
   const totCob=cobros.reduce((s,c)=>s+c.monto,0);
-  const resumen={efectivo:'Efectivo '+money(totCob)+' · Recibo '+recibo,cheque:'Cheque '+money(totCob)+' · Recibo '+recibo,contrasena:'Contraseña '+contra,credito:'A crédito',prestamo:'Instalación (equipo en préstamo)'}[tipo]+' · recibió '+recibe;
+  const resumen={pagada:'Ya estaban pagadas (sin cobro)',efectivo:'Efectivo '+money(totCob)+' · Recibo '+recibo,cheque:'Cheque '+money(totCob)+' · Recibo '+recibo,contrasena:'Contraseña '+contra,credito:'A crédito',prestamo:'Instalación (equipo en préstamo)'}[tipo]+' · recibió '+recibe;
   logAudit('Entrega confirmada (juntas)',refs.join(', ')+' · '+(docs[0].clienteComercial||docs[0].clienteNombre)+' · '+resumen);
   closeMod(); renderMisEntregas();
   toast('✓ '+docs.length+' entregas confirmadas',resumen);
