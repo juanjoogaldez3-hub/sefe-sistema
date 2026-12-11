@@ -3333,6 +3333,13 @@ function _diasEntre(a,b){return Math.round((new Date(b+'T12:00:00')-new Date(a+'
 // de ese día (lo que el piloto cobró/entregó ese día), aunque se cuadre al
 // día siguiente. Sin porRuta (avisos del piloto): lo de ese día + lo de días
 // anteriores que sigue sin entregar en bodega.
+// ¿Puede recibir el cuadre (marcar, cerrar, reabrir, notas)? Logística
+// (asignar pilotos), contabilidad (registra cobros) y admin. Antes solo
+// logística/admin: Rodolfo (contabilidad) lo veía pero no podía cuadrar.
+function canCuadre(){
+  return currentRole==='admin'||(typeof canAsignarPiloto==='function'&&canAsignarPiloto())||(typeof canRegistrarAbono==='function'&&canRegistrarAbono());
+}
+window.canCuadre=canCuadre;
 function _cuadreItemsDia(pid,dia){return _cuadreItems(pid,dia,true);}
 window._cuadreItemsDia=_cuadreItemsDia;
 function _cuadreItems(pid,dia,porRuta){
@@ -3559,7 +3566,7 @@ async function renderCuadre(){
     const esperadoEf=_efMano(its);
     const totCob=its.filter(x=>x.grupo==='efectivo'||x.grupo==='cheque').reduce((s,x)=>s+x.monto,0);
     const cerr=sel.cerrado;
-    const puede=canAsignarPiloto()||currentRole==='admin';
+    const puede=canCuadre();
     const pend=its.filter(x=>!x.recibido).length, rec=its.length-pend, pct=its.length?Math.round(rec/its.length*100):100;
     const ch=its.filter(x=>x.grupo==='cheque'), docsN=its.filter(x=>['contrasena','firmada','regresa','recolecta'].includes(x.grupo));
     const kpi=(lbl,val,sub,cls)=>`<div class="cq2-kpi${cls?' '+cls:''}"><div class="cq2-kpi-l">${lbl}</div><div class="cq2-kpi-v">${val}</div><div class="cq2-kpi-s">${sub||''}</div></div>`;
@@ -3657,7 +3664,7 @@ function _cuadreMarcarGrupo(g){
 Object.assign(window,{_cuadreVer,_cuadreDia,_cuadreDif,_cuadreFiltro,_cuadreMarcarGrupo});
 // Marcar / desmarcar una cosa como recibida (se guarda en su registro).
 function _cuadreMarcar(key,on){
-  if(!(canAsignarPiloto()||currentRole==='admin')){toast('Sin permiso','Solo logística recibe el cuadre',true);renderCuadre();return;}
+  if(!canCuadre()){toast('Sin permiso','Solo logística o contabilidad reciben el cuadre',true);renderCuadre();return;}
   const it=_cuadreItemsDia(_cuadrePid,_cuadreFecha).find(x=>x.key===key); if(!it)return;
   const marca=on?{por:currentUser,fecha:new Date().toISOString()}:undefined;
   if(it.cobroId!=null){
@@ -3784,7 +3791,7 @@ window.cerrarCuadre=cerrarCuadre;
 function _cuadreReabierto(row){return !!(row&&row.resumen&&row.resumen.reabierto);}
 window._cuadreReabierto=_cuadreReabierto;
 function reabrirCuadre(pid){
-  if(!(canAsignarPiloto()||currentRole==='admin')){toast('Sin permiso','Solo logística maneja el cuadre',true);return;}
+  if(!canCuadre()){toast('Sin permiso','Solo logística o contabilidad manejan el cuadre',true);return;}
   const row=_cuadresDia[String(pid)]; if(!row||_cuadreReabierto(row))return;
   const nombre=row.piloto_nombre||_nombreRepartidor(pid)||'';
   openMod('Reabrir cuadre · '+nombre,`
