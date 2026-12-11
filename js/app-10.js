@@ -3363,6 +3363,13 @@ function _cuadreItems(pid,dia){
       items.push({grupo:'recolecta',key:'r'+p.id,paradaId:p.id,titulo:'Lo recogido · '+p.titulo,sub:(hi.resultado||'')+delTxt(p.hechaFecha),recibido:!!hi.cuadreRec,desde:fechaLocalDe(p.hechaFecha)});
   });
   items.forEach(x=>{x.atraso=(!x.recibido&&x.desde&&x.desde<dia)?_diasEntre(x.desde,dia):0;});
+  // Para mostrar: cliente arriba (lo que se reconoce rápido), y abajo qué es
+  // y su referencia. Se separa del título/subtítulo ya armados.
+  items.forEach(x=>{
+    const t=String(x.titulo||'').split(' · '), sb=String(x.sub||'').split(' · ');
+    if(x.grupo==='recolecta'){x.cli=t.slice(1).join(' · ');x.kind='Lo recogido';x.ref='';x.det=x.sub||'';}
+    else{x.kind=t[0];x.ref=t.slice(1).join(' · ');x.cli=sb[0]||'';x.det=sb.slice(1).join(' · ');}
+  });
   return items;
 }
 // Lo que un repartidor DEBE entregar en bodega de días anteriores (hoy).
@@ -3418,52 +3425,115 @@ async function renderCuadre(){
   if(_cuadrePid&&!filas.some(r=>String(r.id)===String(_cuadrePid)))_cuadrePid='';
   if(!_cuadrePid&&filas.length)_cuadrePid=String(filas[0].id);
   const sel=filas.find(r=>String(r.id)===String(_cuadrePid));
-  const tarjeta=r=>`<button class="cq-rep${String(r.id)===String(_cuadrePid)?' on':''}" onclick="_cuadreVer('${r.id}')">
-      <b>${escHtml(r.nombre)}</b>${(()=>{const at=r.items.filter(x=>x.atraso>0);if(!at.length)return '';const mx=Math.max(...at.map(x=>x.atraso));return `<span class="badge b-danger" style="margin:3px 0">⚠ ${at.length} atrasado${at.length!==1?'s':''} · ${_haceDias(mx)}</span>`;})()}<span>${r.cerrado?'<span class="badge b-ok">✓ Cuadrado</span>':(r.pend?`<span class="badge b-warn">${r.pend} pendiente${r.pend!==1?'s':''}</span>`:'<span class="badge b-info">Listo para cerrar</span>')}</span></button>`;
-  let detalle='<div class="empty">No hay nada que cuadrar ese día.</div>';
+  const _ini=n=>String(n||'').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+  const _efMano=its=>its.filter(x=>x.grupo==='efectivo'&&x.fisico).reduce((s,x)=>s+x.monto,0);
+  const tarjeta=r=>{
+    const tot=r.items.length, rec=tot-r.pend, pct=tot?Math.round(rec/tot*100):100;
+    const at=r.items.filter(x=>x.atraso>0), veh=vehiculoDe(r.id,dia), ef=_efMano(r.items.filter(x=>!x.recibido));
+    const est=r.cerrado?['ok','✓ Cuadrado']:(r.pend?['warn',r.pend+' pendiente'+(r.pend!==1?'s':'')]:['info','Listo para cerrar']);
+    return `<button class="cq2-rep${String(r.id)===String(_cuadrePid)?' on':''}${r.cerrado?' cerr':''}" onclick="_cuadreVer('${r.id}')">
+      <span class="cq2-av">${escHtml(_ini(r.nombre))}</span>
+      <span class="cq2-rep-b">
+        <span class="cq2-rep-n">${escHtml(r.nombre)}</span>
+        <span class="cq2-rep-m">${veh?'🚐 '+escHtml(veh)+' · ':''}${rec} de ${tot} recibido</span>
+        ${ef>0.001?`<span class="cq2-rep-m">💵 Debe entregar <b>${money(ef)}</b></span>`:''}
+        <span class="cq2-bar"><i style="width:${pct}%"></i></span>
+        <span class="cq2-rep-chips"><span class="cq2-chip ${est[0]}">${est[1]}</span>${at.length?`<span class="cq2-chip bad">⚠ ${at.length} atrasado${at.length!==1?'s':''}</span>`:''}</span>
+      </span></button>`;
+  };
+  let detalle='<div class="empty" style="padding:40px 16px">No hay nada que cuadrar ese día.</div>';
   if(sel){
     const its=sel.items;
-    const esperadoEf=its.filter(x=>x.grupo==='efectivo'&&x.fisico).reduce((s,x)=>s+x.monto,0);
+    const esperadoEf=_efMano(its);
     const totCob=its.filter(x=>x.grupo==='efectivo'||x.grupo==='cheque').reduce((s,x)=>s+x.monto,0);
     const cerr=sel.cerrado;
     const puede=canAsignarPiloto()||currentRole==='admin';
+    const pend=its.filter(x=>!x.recibido).length, rec=its.length-pend, pct=its.length?Math.round(rec/its.length*100):100;
+    const ch=its.filter(x=>x.grupo==='cheque'), docsN=its.filter(x=>['contrasena','firmada','regresa','recolecta'].includes(x.grupo));
+    const kpi=(lbl,val,sub,cls)=>`<div class="cq2-kpi${cls?' '+cls:''}"><div class="cq2-kpi-l">${lbl}</div><div class="cq2-kpi-v">${val}</div><div class="cq2-kpi-s">${sub||''}</div></div>`;
+    const kpis=`<div class="cq2-kpis">
+      ${kpi('💵 Efectivo en mano',money(esperadoEf),'lo que tiene que entregar')}
+      ${kpi('🏦 Cheques',money(ch.reduce((s,x)=>s+x.monto,0)),ch.length+' cheque'+(ch.length!==1?'s':''))}
+      ${kpi('📄 Documentos',docsN.length,'contraseñas, firmados, regresos')}
+      <div class="cq2-kpi prog"><div class="cq2-kpi-l">✓ Recibido</div><div class="cq2-kpi-v">${rec}<small> de ${its.length}</small></div><div class="cq2-bar big"><i style="width:${pct}%"></i></div></div>
+    </div>`;
+    const soloP=!!window._cuadreSoloPend;
+    const fila=x=>{
+      const dis=(!puede||cerr||x.bloqueado);
+      const kind=(x.grupo==='efectivo'&&x.kind==='Efectivo')?'':x.kind;
+      const linea2=[kind,x.ref,x.det].filter(Boolean).join(' · ');
+      const chipE=x.estado?`<span class="cq2-est">${escHtml(x.estado)}</span>`:'';
+      return `<label class="cq2-it${x.recibido?' ok':''}${x.atraso&&!x.recibido?' late':''}${dis?' dis':''}">
+        <input type="checkbox" ${x.recibido?'checked':''} ${dis?'disabled':''} onchange="_cuadreMarcar('${x.key}',this.checked)"><span class="cq2-ck"></span>
+        <span class="cq2-it-b">
+          <span class="cq2-it-c">${escHtml(x.cli||x.titulo)}</span>
+          <span class="cq2-it-d">${escHtml(linea2)}${x.atraso&&!x.recibido?` · <b class="cq2-late">⚠ atrasado, ${_haceDias(x.atraso)}</b>`:''}</span>
+        </span>
+        <span class="cq2-it-r">${x.monto?`<b class="num">${money(x.monto)}</b>`:''}${chipE}</span>
+        <span class="cq2-it-a">${x.grupo==='contrasena'&&x.docId?_cqRecContraBtn(x.docId):''}${(!x.recibido&&typeof openRecordatorio==='function')?`<button type="button" class="cq2-ic" title="Crear un recordatorio de esto (quedó pendiente)" onclick="event.preventDefault();event.stopPropagation();_cuadreRecordatorio('${sel.id}','${x.key}')">📌</button>`:''}</span>
+      </label>`;
+    };
     const grupos=_CUADRE_GRUPOS.map(([g,lbl])=>{const xs=its.filter(x=>x.grupo===g); if(!xs.length)return '';
-      const sub=(g==='efectivo'||g==='cheque')?' · '+money(xs.reduce((s,x)=>s+x.monto,0)):'';
-      return `<div class="cq-grupo"><div class="cq-gh">${lbl} <span>${xs.length}${sub}</span></div>${xs.map(x=>`<label class="cq-item${x.recibido?' ok':''}${x.atraso?' cq-atras':''}">
-        <input type="checkbox" ${x.recibido?'checked':''} ${(!puede||cerr||x.bloqueado)?'disabled':''} onchange="_cuadreMarcar('${x.key}',this.checked)">
-        <div style="flex:1;min-width:0"><div class="cq-t">${escHtml(x.titulo)}</div><div class="cq-s">${escHtml(x.sub||'')}${x.estado?' · <b>'+escHtml(x.estado)+'</b>':''}${x.atraso?` · <b style="color:var(--danger)">⚠ atrasado, ${_haceDias(x.atraso)}</b>`:''}</div></div>
-        ${x.monto?`<b class="num">${money(x.monto)}</b>`:''}${x.grupo==='contrasena'&&x.docId?_cqRecContraBtn(x.docId):''}${(!x.recibido&&typeof openRecordatorio==='function')?`<button type="button" class="btn btn-ghost btn-sm cq-rec" title="Crear un recordatorio de esto (lo que quedó pendiente)" onclick="event.preventDefault();event.stopPropagation();_cuadreRecordatorio('${sel.id}','${x.key}')">📌</button>`:''}</label>`).join('')}</div>`;}).join('');
-    const pend=its.filter(x=>!x.recibido).length;
-    detalle=`<div class="panel-head"><h3>${escHtml(sel.nombre)} · ${fdate(dia+'T12:00:00')}${vehiculoDe(sel.id,dia)?` <span class="badge b-info" style="font-size:11px;vertical-align:middle">🚐 ${escHtml(vehiculoDe(sel.id,dia))}</span>`:''}</h3><span style="font-size:12px;color:var(--muted)">${its.length} cosa${its.length!==1?'s':''} · cobrado ${money(totCob)}</span></div>
-      <div class="panel-body">
+      const r=xs.filter(x=>x.recibido).length, pendG=xs.filter(x=>!x.recibido&&!x.bloqueado);
+      const vis=soloP?xs.filter(x=>!x.recibido):xs;
+      const tot=(g==='efectivo'||g==='cheque')?`<span class="cq2-gt num">${money(xs.reduce((s,x)=>s+x.monto,0))}</span>`:'';
+      return `<div class="cq2-g">
+        <div class="cq2-gh"><span class="cq2-gl">${lbl}</span><span class="cq2-gc${r===xs.length?' ok':''}">${r}/${xs.length}</span>${tot}
+          ${(puede&&!cerr&&pendG.length>1)?`<button type="button" class="cq2-all" onclick="_cuadreMarcarGrupo('${g}')">✓ Marcar todo</button>`:''}</div>
+        ${vis.length?vis.map(fila).join(''):`<div class="cq2-g-ok">✓ Todo recibido</div>`}
+      </div>`;}).join('');
+    const veh=vehiculoDe(sel.id,dia);
+    detalle=`<div class="cq2-head">
+        <span class="cq2-av big">${escHtml(_ini(sel.nombre))}</span>
+        <div style="flex:1;min-width:0"><div class="cq2-h1">${escHtml(sel.nombre)}</div>
+          <div class="cq2-h2">${fdate(dia+'T12:00:00')}${veh?' · 🚐 '+escHtml(veh):''} · ${its.length} cosa${its.length!==1?'s':''} · cobrado ${money(totCob)}</div></div>
+        ${cerr?'<span class="cq2-chip ok lg">✓ Cuadrado</span>':(pend?`<span class="cq2-chip warn lg">${pend} pendiente${pend!==1?'s':''}</span>`:'<span class="cq2-chip info lg">Listo para cerrar</span>')}
+      </div>
+      <div class="cq2-body">
         ${cerr?`<div class="note n-ok" style="margin:0 0 12px"><span>✓ Cuadre cerrado por <b>${escHtml(cerr.cerrado_por||'')}</b> el ${escHtml(fdatehora(cerr.cerrado_el))}${cerr.efectivo_contado!=null?` · efectivo contado ${money(cerr.efectivo_contado)}`:''}${Number(cerr.diferencia)?` · <b style="color:var(--danger)">${Number(cerr.diferencia)>0?'sobraron':'faltaron'} ${money(Math.abs(cerr.diferencia))}</b>`:' · cuadró'}${cerr.nota?' · '+escHtml(cerr.nota):''}${(()=>{const ra=(cerr.resumen&&Array.isArray(cerr.resumen.reaperturas))?cerr.resumen.reaperturas:[];if(!ra.length)return '';const u=ra[ra.length-1];return `<br><span style="font-size:12px">↺ Se reabrió ${ra.length===1?'1 vez':ra.length+' veces'} · la última, ${escHtml(u.por||'')}: ${escHtml(u.motivo||'')}${u.antes&&Number(u.antes.diferencia)?` (antes ${Number(u.antes.diferencia)>0?'sobraban':'faltaban'} ${money(Math.abs(u.antes.diferencia))})`:''}</span>`;})()}</span></div>`:''}
         ${cerr&&puede?`<div style="margin:-4px 0 12px"><button class="btn btn-ghost btn-sm" onclick="reabrirCuadre('${sel.id}')" title="Volver a abrir el cuadre para corregir lo marcado o el efectivo contado">↺ Reabrir cuadre</button></div>`:''}
         ${(!cerr&&sel.row&&_cuadreReabierto(sel.row))?(()=>{const ra=sel.row.resumen.reabierto;return `<div class="note n-warn" style="margin:0 0 12px"><span>↺ Cuadre <b>reabierto</b> por <b>${escHtml(ra.por||'')}</b> el ${escHtml(fdatehora(ra.fecha))} · motivo: ${escHtml(ra.motivo||'')}<br><span style="font-size:12px">Antes lo había cerrado ${escHtml(ra.antes?.cerrado_por||'')}${ra.antes&&Number(ra.antes.diferencia)?` (${Number(ra.antes.diferencia)>0?'sobraron':'faltaron'} ${money(Math.abs(ra.antes.diferencia))})`:' (cuadró)'}. Corregí lo que haga falta y cerralo de nuevo.</span></span></div>`;})():''}
+        ${kpis}
+        ${its.length?`<div class="cq2-filtro"><button type="button" class="${soloP?'':'on'}" onclick="_cuadreFiltro(false)">Todo (${its.length})</button><button type="button" class="${soloP?'on':''}" onclick="_cuadreFiltro(true)">Pendientes (${pend})</button></div>`:''}
         ${grupos||'<div class="empty">Nada que entregar.</div>'}
-        ${(!cerr&&puede&&its.length)?`<div class="cq-cierre">
-          <div><label>Efectivo que entrega (contado)</label><input type="number" step="0.01" id="cq-contado" value="${esperadoEf.toFixed(2)}" oninput="_cuadreDif(${esperadoEf})"><div style="font-size:11.5px;color:var(--muted);margin-top:3px">Efectivo en mano (sin boleta): <b>${money(esperadoEf)}</b> · <span id="cq-dif"></span></div></div>
-          <div style="flex:1;min-width:200px"><label>Nota <span style="font-weight:400;color:var(--muted-2)">(opcional)</span></label><input id="cq-nota" placeholder="Ej. faltó la contraseña de ECOVIS, la trae mañana"><button type="button" class="btn btn-ghost btn-sm" style="margin-top:6px" onclick="_cuadreRecordatorio('${sel.id}')" title="Crear un recordatorio con esta nota para darle seguimiento">📌 Crear recordatorio</button></div>
-          <button class="btn btn-primary" onclick="cerrarCuadre('${sel.id}')">✓ Cerrar cuadre${pend?` (${pend} sin marcar)`:''}</button>
-        </div>`:''}
         ${_cuadresDia._sinTabla?'<div class="note" style="margin-top:10px"><span>El cierre del cuadre todavía no se puede guardar: falta activar la tabla en la base. Lo marcado como recibido sí se guarda.</span></div>':''}
-      </div>`;
+      </div>
+      ${(!cerr&&puede&&its.length)?`<div class="cq2-pie">
+        <div class="cq2-pie-ef"><label>Efectivo que entrega (contado)</label>
+          <div class="cq2-pie-row"><input type="number" step="0.01" id="cq-contado" value="${esperadoEf.toFixed(2)}" oninput="_cuadreDif(${esperadoEf})"><span id="cq-dif" class="cq2-dif"></span></div>
+          <div class="cq2-pie-s">Esperado en mano: <b>${money(esperadoEf)}</b></div></div>
+        <div class="cq2-pie-nota"><label>Nota <span style="font-weight:400;color:var(--muted-2)">(opcional)</span></label>
+          <div class="cq2-pie-row"><input id="cq-nota" placeholder="Ej. faltó la contraseña de ECOVIS, la trae mañana"><button type="button" class="btn btn-ghost btn-sm" title="Crear un recordatorio con esta nota" onclick="_cuadreRecordatorio('${sel.id}')">📌</button></div></div>
+        <button class="btn btn-primary cq2-cerrar" onclick="cerrarCuadre('${sel.id}')">✓ Cerrar cuadre${pend?`<small>${pend} sin marcar</small>`:''}</button>
+      </div>`:''}`;
   }
-  box.innerHTML=`<div class="panel"><div class="panel-body" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
-      <div><label>Día</label><input type="date" value="${dia}" onchange="_cuadreDia(this.value)"></div>
-      <button class="btn btn-ghost btn-sm" onclick="_cuadreDia(fechaHoyGT())">Hoy</button>
-      <div style="font-size:12px;color:var(--muted);flex:1;min-width:220px">Marcá ✓ cada cosa que el repartidor te entrega. Cuando esté todo, cerrá el cuadre.</div>
-    </div></div>
-    <div class="cq-wrap">
-      <div class="cq-lista">${filas.length?filas.map(tarjeta).join(''):'<div class="empty">Ningún repartidor tiene nada que cuadrar ese día.</div>'}</div>
-      <div class="panel cq-det">${detalle}</div>
+  const _diaMas=n=>{const d=new Date(dia+'T12:00:00');d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+  const nPend=filas.reduce((s,r)=>s+(r.cerrado?0:r.pend),0), nCerr=filas.filter(r=>r.cerrado).length;
+  box.innerHTML=`<div class="cq2-top">
+      <div class="cq2-dia"><button type="button" class="btn btn-ghost btn-sm" onclick="_cuadreDia('${_diaMas(-1)}')" title="Día anterior">‹</button>
+        <input type="date" value="${dia}" onchange="_cuadreDia(this.value)">
+        <button type="button" class="btn btn-ghost btn-sm" onclick="_cuadreDia('${_diaMas(1)}')" title="Día siguiente">›</button>
+        ${dia!==fechaHoyGT()?`<button type="button" class="btn btn-ghost btn-sm" onclick="_cuadreDia(fechaHoyGT())">Hoy</button>`:''}</div>
+      <div class="cq2-top-r">${filas.length?`<span><b>${filas.length}</b> repartidor${filas.length!==1?'es':''}</span><span><b>${nCerr}</b> cuadrado${nCerr!==1?'s':''}</span><span><b>${nPend}</b> cosa${nPend!==1?'s':''} pendiente${nPend!==1?'s':''}</span>`:''}</div>
+    </div>
+    <div class="cq2-wrap">
+      <div class="cq2-lista">${filas.length?filas.map(tarjeta).join(''):'<div class="empty">Ningún repartidor tiene nada que cuadrar ese día.</div>'}</div>
+      <div class="panel cq2-det">${detalle}</div>
     </div>`;
   if(document.getElementById('cq-contado'))_cuadreDif(sel?sel.items.filter(x=>x.grupo==='efectivo'&&x.fisico).reduce((s,x)=>s+x.monto,0):0);
 }
 window.renderCuadre=renderCuadre;
 function _cuadreVer(pid){_cuadrePid=String(pid);renderCuadre();}
 function _cuadreDia(v){_cuadreFecha=v||fechaHoyGT();_cuadresCargados=null;renderCuadre();}
-function _cuadreDif(esp){const i=document.getElementById('cq-contado'),o=document.getElementById('cq-dif');if(!i||!o)return;const d=Math.round(((Number(i.value)||0)-esp)*100)/100;o.innerHTML=d===0?'<span style="color:var(--ok)">cuadra ✓</span>':`<b style="color:var(--danger)">${d>0?'sobra':'falta'} ${money(Math.abs(d))}</b>`;}
-Object.assign(window,{_cuadreVer,_cuadreDia,_cuadreDif});
+function _cuadreDif(esp){const i=document.getElementById('cq-contado'),o=document.getElementById('cq-dif');if(!i||!o)return;const d=Math.round(((Number(i.value)||0)-esp)*100)/100;o.className='cq2-dif '+(d===0?'ok':'bad');o.innerHTML=d===0?'✓ Cuadra':`${d>0?'Sobran':'Faltan'} ${money(Math.abs(d))}`;}
+// Ver todo o solo lo pendiente del repartidor elegido.
+function _cuadreFiltro(soloPend){window._cuadreSoloPend=!!soloPend;renderCuadre();}
+// Marcar recibidas todas las cosas pendientes de un grupo (ej. todas las facturas firmadas).
+function _cuadreMarcarGrupo(g){
+  const its=_cuadreItems(_cuadrePid,_cuadreFecha).filter(x=>x.grupo===g&&!x.recibido&&!x.bloqueado);
+  its.forEach(x=>{try{_cuadreMarcar(x.key,true);}catch(e){console.warn(e);}});
+}
+Object.assign(window,{_cuadreVer,_cuadreDia,_cuadreDif,_cuadreFiltro,_cuadreMarcarGrupo});
 // Marcar / desmarcar una cosa como recibida (se guarda en su registro).
 function _cuadreMarcar(key,on){
   if(!(canAsignarPiloto()||currentRole==='admin')){toast('Sin permiso','Solo logística recibe el cuadre',true);renderCuadre();return;}
@@ -3504,7 +3574,7 @@ function _recContraDe(docId){
 function _cqRecContraBtn(docId){
   const r=_recContraDe(docId);
   if(r)return `<span class="badge b-ok" style="white-space:nowrap;font-size:10.5px" title="${escHtml(r.titulo||'')} · ${escHtml(r.asignadoA||'')}">🔔 ${r.fechaVencimiento?fdate(String(r.fechaVencimiento).slice(0,10)+'T12:00:00'):'Recordatorio'}</span>`;
-  return `<button type="button" class="btn btn-ghost btn-sm" style="white-space:nowrap;color:var(--blue)" title="Agendar el cobro de esta contraseña en Recordatorios" onclick="event.preventDefault();event.stopPropagation();_cuadreRecContra(${docId})">🔔 Recordar cobro</button>`;
+  return `<button type="button" class="btn btn-ghost btn-sm" style="white-space:nowrap;color:var(--blue)" title="Agendar el cobro de esta contraseña en Recordatorios" onclick="event.preventDefault();event.stopPropagation();_cuadreRecContra(${docId})">🔔<span class="cq2-txt-m"> Recordar cobro</span></button>`;
 }
 function _cuadreRecContra(docId){
   const d=documentos.find(x=>x.id===docId);if(!d)return;
