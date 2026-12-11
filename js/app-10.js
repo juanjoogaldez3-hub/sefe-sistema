@@ -2701,6 +2701,9 @@ function renderMisEntregas(){
   // atrasado sí, marcado en rojo, para que no se pierda).
   const mias=docsDespachables().filter(d=>String(d.pilotoId)===String(pid)&&(estadoEntrega(d)!=='entregado'?_delDia(d):fechaLocalDe(d.entregaInfo?.fecha)===_hoyME));
   const misParadas=(typeof paradasRuta!=='undefined'?paradasRuta:[]).filter(p=>String(p.pilotoId||'')===String(pid)&&!p.hecha&&_delDia(p));
+  // Paradas COMPLETADAS hoy: se quedan en la lista (con ✓), igual que las
+  // entregas hechas. Antes desaparecían y parecía que se habían borrado.
+  const misParadasHechas=(typeof paradasRuta!=='undefined'?paradasRuta:[]).filter(p=>String(p.pilotoId||'')===String(pid)&&p.hecha&&!(p.hechaInfo&&p.hechaInfo.noHecha)&&fechaLocalDe(p.hechaFecha)===_hoyME);
   // KPIs del piloto
   const pendientes=mias.filter(d=>estadoEntrega(d)!=='entregado').length;
   const enRuta=mias.filter(d=>estadoEntrega(d)==='ruta').length;
@@ -2725,7 +2728,7 @@ function renderMisEntregas(){
   _pilRenderMapa(mias,misParadas);
   const docNum=d=>d.serie?d.serie+'-'+d.numeroDte:refPed(d); // NP-/NE-/PED-
   const tipoCorto={cambiaria:'Factura',envio:'Nota de envío',prestamo:'Nota de préstamo'};
-  if(!mias.length&&!misParadas.length){
+  if(!mias.length&&!misParadas.length&&!misParadasHechas.length){
     // Aunque no queden entregas, el corte del día sigue: ahí se anota la boleta.
     $('#pil-lista').innerHTML=_meBarHTML()+cuadreDeudaAvisoHTML(pid,esPil)+`<div class="panel"><div class="panel-body"><div class="empty">${esPil?'No tenés entregas asignadas en este momento.':'Este piloto no tiene entregas asignadas.'}</div></div></div>`+corteCajaHTML(mias,pid,esPil);
     return;
@@ -2733,7 +2736,8 @@ function renderMisEntregas(){
   // Lista unificada: entregas + paradas manuales, ordenadas por nº de ruta.
   const combinada=[
     ...mias.map((d,i)=>({ord:mias[0]&&d.clienteId!=null?(mias.find(x=>x.clienteId===d.clienteId).ordenRuta??999):(d.ordenRuta??999),sub:i,tipo:'e',d})),
-    ...misParadas.map(p=>({ord:p.ordenRuta??999,tipo:'p',p}))
+    ...misParadas.map(p=>({ord:p.ordenRuta??999,tipo:'p',p})),
+    ...misParadasHechas.map(p=>({ord:p.ordenRuta??999,tipo:'p',p}))
   ].sort((a,b)=>a.ord-b.ord||(a.tipo===b.tipo&&a.tipo==='e'?a.sub-b.sub:0));
   const nNav=mias.filter(d=>estadoEntrega(d)!=='entregado').length+misParadas.length;
   // Tarjeta de una PARADA manual.
@@ -2741,6 +2745,17 @@ function renderMisEntregas(){
   // misma etiqueta de estado y mismos botones. Donde la entrega dice
   // "Factura · Q…", la parada dice "Parada · <motivo>".
   const paradaCard=p=>{
+    if(p.hecha&&!(p.hechaInfo&&p.hechaInfo.noHecha)){
+      const hi=p.hechaInfo||{};
+      const t=fdatehora(p.hechaFecha), hh=fechaLocalDe(p.hechaFecha)===fechaHoyGT()?'hoy '+t.slice(11):t;
+      return `<div class="ent-card ent-hecha">
+        <div class="ent-top">${p.ordenRuta!=null?`<span class="ent-num">${p.ordenRuta}</span>`:''}<div class="ent-nombre">${escHtml(p.titulo)}</div></div>
+        <div class="ent-meta"><span class="badge b-ok">Completada</span><span>Parada · <b>${escHtml(p.motivo||'Otro')}</b></span></div>
+        <div class="ent-dir">📍 ${escHtml(p.direccion||'—')}</div>
+        ${hi.resultado?`<div class="ent-items">${escHtml(hi.resultado)}</div>`:''}
+        <div class="ent-acts"><span class="badge b-ok">✓ ${hi.atendio?'Atendió '+escHtml(hi.atendio):'Hecha'} · 🕐 ${escHtml(hh)}</span></div>
+      </div>`;
+    }
     const eta=p.eta?`<span style="font-size:11px;color:var(--muted)">🕐 llega ~${escHtml(p.eta)}</span>`:'';
     const hora=p.horaLimite?`<span style="display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:700;color:var(--warn)">⏰ antes de ${escHtml(p.horaLimite)}</span>`:'';
     const fallo=p.hechaInfo&&p.hechaInfo.noHecha;
