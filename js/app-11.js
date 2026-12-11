@@ -79,8 +79,10 @@ function regresarEntrega(id){
   const est=estadoEntrega(d);
   if(est==='sin'){toast('Nada que regresar','Esta entrega ya está sin asignar.');return;}
   const ref=d.serie?d.serie+'-'+d.numeroDte:('PED-'+padn(d.numero));
+  const _cb=(typeof _cobroPendDe==='function')?_cobroPendDe(d.id):null;
+  const _cbTxt=_cb?((_cb.modo==='cheque'?'cheque '+(_cb.cheque||'')+' ':'efectivo ')+money(_cb.monto)+(_cb.noRecibo?' · recibo '+_cb.noRecibo:'')):'';
   const aviso=(est==='entregado')
-    ? 'Vas a regresar '+ref+' a "Asignado". OJO: esto NO borra cobros o abonos que se hayan registrado en la entrega — revisalos aparte si corresponde.'
+    ? 'Vas a regresar '+ref+' a "Asignado".'+(_cb?' El cobro en ruta de esta entrega ('+_cbTxt+') se conserva: si se vuelve a entregar, se ACTUALIZA ese mismo cobro (no se duplica). Si al final el cliente no pagó, pedile a un administrador que lo quite.':' OJO: esto NO borra abonos que se hayan registrado — revisalos aparte si corresponde.')
     : 'Vas a regresar '+ref+' a "Asignado" y se borra el avance de preparación.';
   confirmar('Regresar entrega',aviso,'Regresar',()=>{
     // Las entregas PARCIALES ya hechas (mercadería que el cliente sí recibió) se conservan.
@@ -468,6 +470,13 @@ window.noEntregadoTxt=noEntregadoTxt;
 // ¿La factura ya está pagada completa ANTES de entregarse? (pago por
 // adelantado, transferencia…). Entonces el piloto no cobra nada: solo
 // entrega, pide la firma y trae la copia firmada al Cuadre.
+// Cobro en ruta PENDIENTE (aún no procesado por contabilidad) de esta factura.
+// Si la entrega se regresó y se vuelve a entregar, se reutiliza ese cobro en
+// vez de crear otro (caso Hobitenango 11-12-2026: cheque registrado 2 veces).
+function _cobroPendDe(docId){
+  return (typeof cobrosRuta!=='undefined'?cobrosRuta:[]).find(c=>c.docId===docId&&c.estado!=='procesado')||null;
+}
+window._cobroPendDe=_cobroPendDe;
 function _yaPagada(d){
   return !!d && d.tipoDoc!=='prestamo' && Number(d.totales&&d.totales.total)>0 && typeof arInfo==='function' && arInfo(d).saldo<=0.001;
 }
@@ -666,7 +675,7 @@ async function confirmarEntrega(id){
   const fecha=new Date().toISOString();
   const tipo=_entregaPago;
   let entregaInfo={fecha,piloto:currentUser,observacion:obs,modoPago:tipo};
-  let _cobroNuevo=null;
+  let _cobroNuevo=null, _cobroReusado=false;
   // Prueba de entrega (en cualquier forma de pago): firma + quién recibió.
   if(_firmaVacia||!_firmaCanvas){err.style.display='flex';errTxt.textContent='Falta la firma de quien recibe';return;}
   const recibe=$('#ent-recibe')?.value.trim();
@@ -693,6 +702,13 @@ async function confirmarEntrega(id){
       if(!cheque){err.style.display='flex';errTxt.textContent='Ingresá el número de cheque';return;}
       entregaInfo.cheque=cheque;entregaInfo.banco=banco;
     }
+    // ¿Ya hay un cobro pendiente de esta factura (la entrega se regresó y se
+    // vuelve a entregar)? Se actualiza ese mismo, no se crea otro.
+    const _prev=_cobroPendDe(d.id);
+    if(_prev){
+      Object.assign(_prev,{monto,modo:tipo,noRecibo:recibo,cheque,banco,piloto:currentUser,fecha});
+      _cobroNuevo=_prev; _cobroReusado=true;
+    }else
     // Crear cobro en ruta — nace "cobrado" (sin boleta; el piloto la agrega en su cierre)
     _cobroNuevo={
       id:cobroRutaN++,docId:d.id,docNum,cliente:d.clienteComercial||d.clienteNombre,
@@ -712,7 +728,7 @@ async function confirmarEntrega(id){
     const rec=Object.assign({},entregaInfo,{firma:firmaP,lineas:_parc.lineas,valor:Math.round(_parc.valor*100)/100});
     d.entregaInfo={intentos:prevEI.intentos,parciales:_parcialesDe(d).concat([rec])};
     d.estadoEntrega='sin'; d.pilotoId=null; d.ordenRuta=null; d.etaEntrega=null; d.preparacion=null;
-    if(_cobroNuevo)cobrosRuta.push(_cobroNuevo);
+    if(_cobroNuevo&&!_cobroReusado)cobrosRuta.push(_cobroNuevo);
     const det=Object.entries(_parc.lineas).map(([i,q])=>q+'× '+((d.items[i]||{}).nombre||'')).join(', ');
     logAudit('Entrega parcial',docNum+' · '+(d.clienteComercial||d.clienteNombre)+' · entregó: '+det+' · faltan: '+_faltanTxt(d)+' · recibió '+recibe);
     closeMod();renderMisEntregas();
@@ -732,7 +748,7 @@ async function confirmarEntrega(id){
     entregaInfo.firma=firma;
     if(_fotoEntrega)toast('⚠ La foto no se guardó','La entrega y la firma sí quedaron registradas.',true);
   }
-  if(_cobroNuevo)cobrosRuta.push(_cobroNuevo);
+  if(_cobroNuevo&&!_cobroReusado)cobrosRuta.push(_cobroNuevo);
   // Conservar el historial de intentos fallidos (si los hubo).
   if(d.entregaInfo&&Array.isArray(d.entregaInfo.intentos)&&d.entregaInfo.intentos.length)entregaInfo.intentos=d.entregaInfo.intentos;
   // …y de las entregas parciales anteriores.
@@ -894,7 +910,9 @@ async function confirmarEntregaGrupo(){
       const m=montos[d.id]||0;
       if(m>0){
         ei.monto=m; ei.noRecibo=recibo; if(tipo==='cheque'){ei.cheque=cheque;ei.banco=banco;}
-        cobros.push({id:cobroRutaN++,docId:d.id,docNum:_grpRef(d),cliente:d.clienteComercial||d.clienteNombre,
+        const _prev=_cobroPendDe(d.id);
+        if(_prev){Object.assign(_prev,{monto:m,modo:tipo,noRecibo:recibo,cheque,banco,piloto:currentUser,fecha});_prev._reusado=true;cobros.push(_prev);}
+        else cobros.push({id:cobroRutaN++,docId:d.id,docNum:_grpRef(d),cliente:d.clienteComercial||d.clienteNombre,
           monto:m,modo:tipo,noBoleta:'',noRecibo:recibo,cheque,banco,piloto:currentUser,fecha,estado:'cobrado',empresa:d.empresa||empresaParaNuevo(),_nuevo:true});
       }else ei.modoPago='credito'; // monto 0 → esa queda a crédito
     }else if(!esPr&&!esPag&&tipo==='contrasena'){ei.contrasena=contra;ei.fechaPromesa=fprom;}
@@ -909,7 +927,7 @@ async function confirmarEntregaGrupo(){
     }
     d.estadoEntrega='entregado'; d.entregaInfo=ei;
   }
-  cobros.forEach(c=>cobrosRuta.push(c));
+  cobros.forEach(c=>{if(c._reusado)delete c._reusado;else cobrosRuta.push(c);});
   const totCob=cobros.reduce((s,c)=>s+c.monto,0);
   const resumen={pagada:'Ya estaban pagadas (sin cobro)',efectivo:'Efectivo '+money(totCob)+' · Recibo '+recibo,cheque:'Cheque '+money(totCob)+' · Recibo '+recibo,contrasena:'Contraseña '+contra,credito:'A crédito',prestamo:'Instalación (equipo en préstamo)'}[tipo]+' · recibió '+recibe;
   logAudit('Entrega confirmada (juntas)',refs.join(', ')+' · '+(docs[0].clienteComercial||docs[0].clienteNombre)+' · '+resumen);
