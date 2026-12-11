@@ -1057,6 +1057,7 @@ function reciboEntregaHTML(f){
         ${ei.recibe?`<div>Recibió: <b style="color:var(--ink)">${escHtml(ei.recibe)}</b></div>`:''}
         ${ei.lineas&&Object.keys(ei.lineas).length?`<div>En esta entrega: <b style="color:var(--ink)">${Object.entries(ei.lineas).map(([i,q])=>q+'× '+escHtml(((f.items||[])[i]||{}).nombre||'')).join(', ')}</b></div>`:''}
         ${ei.observacion?`<div>Obs.: ${escHtml(ei.observacion)}</div>`:''}
+        ${(typeof correccionesTxt==='function'&&correccionesTxt(ei))?`<div style="color:#7a4a07">✏️ ${escHtml(correccionesTxt(ei))}</div>`:''}
         ${_parcialesHTML(f)}
         ${_intentosEntregaHTML(ei)}
       </div>

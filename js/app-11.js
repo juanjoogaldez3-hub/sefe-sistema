@@ -776,6 +776,135 @@ async function confirmarEntrega(id){
 }
 window.confirmarEntrega=confirmarEntrega;
 
+// ══════════ CORREGIR UNA ENTREGA YA HECHA ══════════
+// El piloto (o logística) puede corregir los datos que se suelen equivocar
+// (quién recibió, forma de pago, monto, recibo, cheque, banco, contraseña,
+// observación) MIENTRAS logística no la haya recibido en el Cuadre y su
+// cobro no esté recibido ni procesado. NO se cambia la firma, la foto, la
+// hora ni los productos. Cada corrección queda en entregaInfo.correcciones
+// (antes → después), en la auditoría y se ve en el Cuadre.
+function _corrCobroDe(d){return (typeof cobrosRuta!=='undefined'?cobrosRuta:[]).find(c=>c.docId===d.id)||null;}
+// ¿Se puede corregir? Devuelve '' si sí, o el motivo por el que no.
+function entregaNoCorregible(d){
+  if(!d||estadoEntrega(d)!=='entregado'||!d.entregaInfo)return 'no está entregada';
+  const ei=d.entregaInfo;
+  const esMio=ei.piloto===currentUser;
+  if(!esMio&&!(typeof canAsignarPiloto==='function'&&canAsignarPiloto()))return 'solo quien hizo la entrega o logística';
+  if(ei.cuadreRec)return 'logística ya la recibió en el cuadre';
+  const c=_corrCobroDe(d);
+  if(c&&['recibido','procesado'].includes(c.estado))return 'su cobro ya fue '+(c.estado==='procesado'?'procesado por contabilidad':'recibido por logística');
+  return '';
+}
+window.entregaNoCorregible=entregaNoCorregible;
+let _corrTipo='efectivo';
+function corregirEntrega(id){
+  const d=documentos.find(x=>x.id===id); if(!d)return;
+  const no=entregaNoCorregible(d); if(no){toast('No se puede corregir',no.charAt(0).toUpperCase()+no.slice(1)+'. Si hay un error, avisale a logística.',true);return;}
+  const ei=d.entregaInfo, c=_corrCobroDe(d);
+  const ref=d.serie?d.serie+'-'+d.numeroDte:(typeof refPed==='function'?refPed(d):'PED-'+padn(d.numero));
+  const fija=['prestamo','pagada'].includes(ei.modoPago); // no se cobra: solo quién recibió y observación
+  _corrTipo=ei.modoPago||'credito';
+  const v=k=>escHtml(String(k==null?'':k));
+  openMod('✏️ Corregir entrega · '+ref,
+    `<p style="font-size:12.5px;color:var(--muted);margin:0 0 10px">${escHtml(d.clienteComercial||d.clienteNombre||'')} · Total <b>${money(d.totales.total)}</b> · entregada ${escHtml(fdatehora(ei.fecha))}</p>
+     <div class="note" style="margin:0 0 12px"><span>Corregí solo lo que está mal. La <b>firma, la foto, la hora y los productos</b> no se cambian. La corrección queda registrada y la ve logística en el cuadre.</span></div>
+     <div class="row"><div><label>¿Quién recibió?</label><input id="cor-recibe" value="${v(ei.recibe)}"></div></div>
+     ${fija?`<div style="font-size:12.5px;margin:0 0 10px">Forma de pago: <b>${ei.modoPago==='pagada'?'Ya estaba pagada':'Nota de préstamo (no se cobra)'}</b></div>`:`
+     <label>Forma de pago</label>
+     <div class="pay-opt" id="cor-pay">
+       ${[['efectivo','💵','Efectivo'],['cheque','🏦','Cheque'],['contrasena','📄','Contraseña de pago'],['credito','✍️','Queda a crédito']].map(([k,i,l])=>`<div class="pay-btn${_corrTipo===k?' on':''}" data-pago="${k}" onclick="_corrPago('${k}')"><span class="pi">${i}</span>${l}</div>`).join('')}
+     </div>
+     <div id="cor-cobro" style="display:none">
+       <div class="row"><div><label>Monto</label><input id="cor-monto" type="number" step="0.01" value="${v(c?c.monto:(ei.monto!=null?ei.monto:arInfo(d).saldo.toFixed(2)))}"></div><div><label>No. de recibo</label><input id="cor-recibo" value="${v(c?c.noRecibo:ei.noRecibo)}"></div></div>
+       <div class="row" id="cor-cheque-row"><div><label>No. de cheque</label><input id="cor-cheque" value="${v(c?c.cheque:ei.cheque)}"></div><div><label>Banco</label><input id="cor-banco" value="${v(c?c.banco:ei.banco)}"></div></div>
+     </div>
+     <div id="cor-contra" style="display:none" class="row"><div><label>No. de contraseña</label><input id="cor-contra-n" value="${v(ei.contrasena)}"></div><div><label>Fecha prometida de pago</label><input id="cor-fprom" type="date" value="${v(ei.fechaPromesa)}"></div></div>`}
+     <div class="row"><div><label>Observación</label><input id="cor-obs" value="${v(ei.observacion)}"></div></div>
+     <div class="row"><div><label>¿Qué corregiste? <span style="font-weight:400;color:var(--muted-2)">(opcional)</span></label><input id="cor-motivo" placeholder="Ej. había puesto mi nombre en quién recibió"></div></div>
+     <div class="note n-danger" id="cor-err" style="display:none;margin:8px 0 0"><span></span></div>`,
+    ()=>_corrGuardar(id));
+  const b=$('#m-save');if(b)b.textContent='Guardar corrección';
+  if(!fija)_corrPago(_corrTipo);
+}
+window.corregirEntrega=corregirEntrega;
+function _corrPago(t){
+  _corrTipo=t;
+  document.querySelectorAll('#cor-pay .pay-btn').forEach(b=>b.classList.toggle('on',b.dataset.pago===t));
+  const cob=document.getElementById('cor-cobro'), con=document.getElementById('cor-contra'), chq=document.getElementById('cor-cheque-row');
+  if(cob)cob.style.display=(t==='efectivo'||t==='cheque')?'':'none';
+  if(chq)chq.style.display=t==='cheque'?'':'none';
+  if(con)con.style.display=t==='contrasena'?'':'none';
+}
+window._corrPago=_corrPago;
+async function _corrGuardar(id){
+  const d=documentos.find(x=>x.id===id); if(!d)return;
+  const err=t=>{const e=$('#cor-err');e.style.display='flex';e.querySelector('span').textContent=t;};
+  const no=entregaNoCorregible(d); if(no)return err('Ya no se puede corregir: '+no);
+  const ei=d.entregaInfo, c=_corrCobroDe(d);
+  const fija=['prestamo','pagada'].includes(ei.modoPago);
+  const g=id2=>(document.getElementById(id2)||{}).value;
+  const nuevo={recibe:(g('cor-recibe')||'').trim(),observacion:(g('cor-obs')||'').trim()};
+  if(!nuevo.recibe)return err('Indicá quién recibió');
+  const tipo=fija?ei.modoPago:_corrTipo;
+  nuevo.modoPago=tipo;
+  if(tipo==='efectivo'||tipo==='cheque'){
+    nuevo.monto=Math.round(Number(g('cor-monto'))*100)/100;
+    if(!(nuevo.monto>0))return err('Ingresá el monto');
+    if(nuevo.monto>arInfo(d).saldo+0.01)return err('El monto es mayor que el saldo de la factura ('+money(arInfo(d).saldo)+')');
+    nuevo.noRecibo=(g('cor-recibo')||'').trim(); if(!nuevo.noRecibo)return err('Ingresá el No. de recibo');
+    if(tipo==='cheque'){nuevo.cheque=(g('cor-cheque')||'').trim();nuevo.banco=(g('cor-banco')||'').trim();if(!nuevo.cheque)return err('Ingresá el número de cheque');}
+  }else if(tipo==='contrasena'){
+    nuevo.contrasena=(g('cor-contra-n')||'').trim(); if(!nuevo.contrasena)return err('Ingresá el número de contraseña');
+    nuevo.fechaPromesa=g('cor-fprom')||null;
+  }
+  // Qué cambió (antes → después)
+  const ETQ={recibe:'Recibió',observacion:'Observación',modoPago:'Forma de pago',monto:'Monto',noRecibo:'Recibo',cheque:'Cheque',banco:'Banco',contrasena:'Contraseña',fechaPromesa:'Fecha de pago'};
+  const MOD={efectivo:'Efectivo',cheque:'Cheque',contrasena:'Contraseña',credito:'Crédito',pagada:'Ya pagada',prestamo:'Préstamo'};
+  const fmt=(k,x)=>x==null||x===''?'—':(k==='modoPago'?(MOD[x]||x):(k==='monto'?money(x):String(x)));
+  const antes=Object.assign({},ei, c?{monto:c.monto,noRecibo:c.noRecibo,cheque:c.cheque,banco:c.banco}:{});
+  const cambios=Object.keys(nuevo).filter(k=>String(antes[k]==null?'':antes[k])!==String(nuevo[k]==null?'':nuevo[k])).map(k=>({campo:k,antes:antes[k]==null?null:antes[k],despues:nuevo[k]==null?null:nuevo[k]}));
+  if(!cambios.length)return err('No cambiaste nada');
+  const btn=$('#m-save'); if(btn)btn.disabled=true;
+  // Cobro en ruta: crear / actualizar / quitar según la nueva forma de pago
+  const cobra=tipo==='efectivo'||tipo==='cheque';
+  if(cobra&&c){
+    Object.assign(c,{monto:nuevo.monto,modo:tipo,noRecibo:nuevo.noRecibo,cheque:tipo==='cheque'?nuevo.cheque:'',banco:tipo==='cheque'?nuevo.banco:''});
+    if(typeof guardarCobroRuta==='function')guardarCobroRuta(c);
+  }else if(cobra&&!c){
+    const ref=d.serie?d.serie+'-'+d.numeroDte:(typeof refPed==='function'?refPed(d):'PED-'+padn(d.numero));
+    const nc={id:cobroRutaN++,docId:d.id,docNum:ref,cliente:d.clienteComercial||d.clienteNombre,monto:nuevo.monto,modo:tipo,noBoleta:'',noRecibo:nuevo.noRecibo,
+      cheque:tipo==='cheque'?nuevo.cheque:'',banco:tipo==='cheque'?nuevo.banco:'',piloto:ei.piloto||currentUser,fecha:ei.fecha,estado:'cobrado',empresa:d.empresa||empresaParaNuevo(),_nuevo:true};
+    cobrosRuta.push(nc); if(typeof guardarCobroRuta==='function')guardarCobroRuta(nc);
+  }else if(!cobra&&c){
+    const ok=(typeof borrarCobroRuta==='function')?await borrarCobroRuta(c.id):false;
+    if(!ok){if(btn)btn.disabled=false;return err('No se pudo quitar el cobro anterior. Revisá la conexión e intentá de nuevo.');}
+    const i=cobrosRuta.indexOf(c); if(i>=0)cobrosRuta.splice(i,1);
+  }
+  // Aplicar a la entrega (sin tocar firma, foto, hora ni productos)
+  ['monto','noRecibo','cheque','banco','contrasena','fechaPromesa'].forEach(k=>{delete ei[k];});
+  Object.keys(nuevo).forEach(k=>{if(nuevo[k]!=null&&nuevo[k]!=='')ei[k]=nuevo[k];});
+  if(!nuevo.observacion)ei.observacion='';
+  const corr={fecha:new Date().toISOString(),por:currentUser,motivo:(g('cor-motivo')||'').trim(),cambios};
+  ei.correcciones=(Array.isArray(ei.correcciones)?ei.correcciones:[]).concat([corr]);
+  if(typeof guardarDocumento==='function')guardarDocumento(d);
+  const ref=d.serie?d.serie+'-'+d.numeroDte:(typeof refPed==='function'?refPed(d):'PED-'+padn(d.numero));
+  const txt=cambios.map(x=>(ETQ[x.campo]||x.campo)+': '+fmt(x.campo,x.antes)+' → '+fmt(x.campo,x.despues)).join(' · ');
+  logAudit('Entrega corregida',ref+' · '+(d.clienteComercial||d.clienteNombre||'')+' · '+txt+(corr.motivo?' · motivo: '+corr.motivo:''));
+  closeMod();
+  if(typeof renderMisEntregas==='function')renderMisEntregas();
+  if(document.getElementById('v-cuadre')?.classList.contains('active')&&typeof renderCuadre==='function')renderCuadre();
+  toast('✏️ Entrega corregida',txt);
+}
+// Texto corto de las correcciones (para el cuadre y el comprobante).
+function correccionesTxt(ei){
+  const cs=ei&&Array.isArray(ei.correcciones)?ei.correcciones:[]; if(!cs.length)return '';
+  const ETQ={recibe:'recibió',observacion:'observación',modoPago:'forma de pago',monto:'monto',noRecibo:'recibo',cheque:'cheque',banco:'banco',contrasena:'contraseña',fechaPromesa:'fecha de pago'};
+  const MOD={efectivo:'efectivo',cheque:'cheque',contrasena:'contraseña',credito:'crédito',pagada:'ya pagada',prestamo:'préstamo'};
+  const fmt=(k,x)=>x==null||x===''?'—':(k==='modoPago'?(MOD[x]||x):(k==='monto'?money(x):String(x)));
+  return cs.map(c=>'Corregida por '+c.por+' '+(fdatehora(c.fecha)||'').slice(11)+': '+c.cambios.map(x=>(ETQ[x.campo]||x.campo)+' '+fmt(x.campo,x.antes)+' → '+fmt(x.campo,x.despues)).join(', ')+(c.motivo?' ('+c.motivo+')':'')).join(' · ');
+}
+window.correccionesTxt=correccionesTxt;
+
 // ══════════ ENTREGAR JUNTAS (varios documentos del mismo cliente) ══════════
 // Cuando en la ruta hay 2+ documentos del mismo cliente "en ruta" (facturas,
 // NE o NP), el repartidor los entrega en UNA sola ventana: el cliente firma

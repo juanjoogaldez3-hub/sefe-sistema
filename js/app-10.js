@@ -2782,6 +2782,8 @@ function renderMisEntregas(){
         // ¿Le pagaron también otra factura con el mismo recibo/cheque?
         const _cb=(cobrosRuta||[]).find(c=>c.docId===d.id&&c.estado!=='procesado');
         if(_cb)btn+=`<button class="btn btn-ghost btn-sm" onclick="cobroOtraFacturaDe(${_cb.id})" title="El cliente pagó otra factura con este mismo recibo/cheque">➕ Otra factura en este recibo</button>`;
+        if(typeof entregaNoCorregible==='function'&&!entregaNoCorregible(d))btn+=`<button class="btn btn-ghost btn-sm" onclick="corregirEntrega(${d.id})" title="Corregir un dato que pusiste mal (quién recibió, forma de pago, recibo…)">✏️ Corregir</button>`;
+        if(d.entregaInfo&&Array.isArray(d.entregaInfo.correcciones)&&d.entregaInfo.correcciones.length)btn+=`<span class="badge b-warn" title="${escHtml(correccionesTxt(d.entregaInfo))}">✏️ Corregida</span>`;
       }
       // Tarjeta pensada para el celular: el nombre del cliente arriba a todo
       // el ancho; estado y documento abajo; botones (incluido Ver doc) al pie.
@@ -3347,7 +3349,7 @@ function _cuadreItems(pid,dia,porRuta){
       titulo:(c.modo==='cheque'?'Cheque '+(c.cheque||'')+(c.banco?' ('+c.banco+')':''):'Efectivo')+' · '+c.docNum,
       sub:c.cliente+' · recibo '+(c.noRecibo||'—')+(c.noBoleta?' · boleta '+c.noBoleta:' · sin boleta')+(!enDia(c.fecha)?' · del '+fdate(c.fecha):''),
       estado:{cobrado:'Por depositar',depositado:'Depositado (con boleta)',recibido:'Recibido',procesado:'Procesado por contabilidad'}[c.estado]||c.estado,
-      recibido:ok,bloqueado:c.estado==='procesado',fisico:c.modo!=='cheque'&&!c.noBoleta,enMano:!c.noBoleta,desde:fechaLocalDe(c.fecha)});
+      recibido:ok,bloqueado:c.estado==='procesado',fisico:c.modo!=='cheque'&&!c.noBoleta,enMano:!c.noBoleta,desde:fechaLocalDe(c.fecha),docRef:c.docId});
   });
   (documentos||[]).forEach(d=>{
     const ei=d.entregaInfo; if(!ei)return;
@@ -3580,6 +3582,7 @@ async function renderCuadre(){
         <span class="cq2-it-b">
           <span class="cq2-it-c">${escHtml(x.cli||x.titulo)}</span>
           <span class="cq2-it-d">${escHtml(linea2)}${x.atraso&&!x.recibido?` · <b class="cq2-late">⚠ atrasado, ${_haceDias(x.atraso)}</b>`:''}</span>
+          ${(()=>{const dd=documentos.find(z=>z.id===(x.docId!=null?x.docId:x.docRef));const t=dd&&typeof correccionesTxt==='function'?correccionesTxt(dd.entregaInfo):'';return t?`<span class="cq2-corr">✏️ ${escHtml(t)}</span>`:'';})()}
           ${(()=>{const n=_cqNotas.item[sel.id+'|'+x.key];return n&&n.nota?`<span class="cq2-nota-it" onclick="event.preventDefault();event.stopPropagation();_cqNotaItem('${sel.id}','${x.key}')">📝 ${escHtml(n.nota)} <em>· ${escHtml(n.por||'')}</em></span>`:'';})()}
         </span>
         <span class="cq2-it-r">${x.monto?`<b class="num">${money(x.monto)}</b>`:''}${chipE}</span>

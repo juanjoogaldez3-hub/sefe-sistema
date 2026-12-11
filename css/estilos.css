@@ -1025,3 +1025,4 @@ tr.fila-atrasada>td:first-child{box-shadow:inset 3px 0 0 var(--danger)}
 .cq2-pend button{border:1px solid #E8C27A;background:#fff;color:#7a4a07;border-radius:20px;padding:3px 10px;font-size:12px;font-weight:700;cursor:pointer}
 .cq2-pend button:hover{background:#FFF4DE}
 @media(max-width:600px){.cq2-ruta{order:3;width:100%}}
+.cq2-corr{display:block;margin-top:5px;background:#FFF1E0;border:1px solid #F3C98F;border-radius:7px;padding:5px 8px;font-size:11.5px;color:#7a4a07;white-space:normal}
