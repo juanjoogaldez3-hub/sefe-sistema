@@ -616,6 +616,19 @@ async function guardarDocumento(d){
   }
 }
 
+// La base rechaza (código 23505) una copia idéntica de un registro de dinero
+// que la red reenvió sola (migración 20261211120000). Eso NO es un error: el
+// original ya quedó guardado. Se busca su id para seguir trabajando con él.
+function _esReenvio(err){ return !!(err && (err.code==='23505' || /duplicate key|sin_reenvio/i.test(String(err.message||'')))); }
+async function _idYaGuardado(tabla, filtros){
+  try{
+    let q=sb.from(tabla).select('id');
+    Object.keys(filtros).forEach(k=>{ q=q.eq(k,filtros[k]); });
+    const {data}=await q.limit(1);
+    return (data&&data[0]&&data[0].id)||null;
+  }catch(e){ return null; }
+}
+if(typeof window!=='undefined'){ window._esReenvio=_esReenvio; }
 async function guardarAbono(documentoId, ab){
   ab.empresa = empresaDeDocumento(documentoId) || ab.empresa || 'SEFE'; // blindaje: la del documento
   const row = {
@@ -627,6 +640,7 @@ async function guardarAbono(documentoId, ab){
     empresa:ab.empresa
   };
   const {data,error} = await sb.from('abonos').insert(row).select().single();
+  if(error && _esReenvio(error)){ ab._id = await _idYaGuardado('abonos',{documento_id:documentoId,monto:ab.monto,registrado_el:ab.registradoEl}); return; }
   if(error){console.error(error); _avisoCandadoEmpresa(error);} else ab._id = data.id;
 }
 
@@ -777,6 +791,7 @@ async function guardarCobroRuta(c){
     delete c._nuevo;
     let data, error;
     try { ({data,error} = await sb.from('cobros_ruta').insert(row).select().single()); } catch(e){ error=e; }
+    if(error && _esReenvio(error)){ c.id = await _idYaGuardado('cobros_ruta',{documento_id:c.docId,monto:c.monto,fecha:c.fecha}); return; }
     if(error && _colaRed(error)){ c._colaKey='cobro:'+Date.now()+'-'+Math.random().toString(36).slice(2,7); colaEntregas.encolar('cobro',{k:c._colaKey,row}); return; }
     if(error){console.error('Error guardando cobro en ruta:',error); c._nuevo=true;}
     else c.id = data.id;
@@ -834,6 +849,7 @@ async function guardarPagoProveedor(compraId, pago){
     cuenta_banco_id:pago.cuentaBancoId||null, empresa:pago.empresa
   };
   const {data,error} = await sb.from('pagos_proveedor').insert(row).select().single();
+  if(error && _esReenvio(error)){ pago._id = await _idYaGuardado('pagos_proveedor',{compra_id:compraId,monto:pago.monto,registrado_el:pago.registradoEl}); return true; }
   if(error){console.error('Error guardando pago a proveedor:',error); _avisoCandadoEmpresa(error); return false;}
   pago._id = data.id; return true;
 }
@@ -987,6 +1003,7 @@ async function guardarCredito(cr){
     empresa:(cr.empresa=empresaDeCliente(cr.clienteId)||cr.empresa||'SEFE') // blindaje: la del cliente
   };
   const {data,error}=await sb.from('creditos_cliente').insert(row).select().single();
+  if(error && _esReenvio(error)){ const id=await _idYaGuardado('creditos_cliente',{cliente_id:cr.clienteId,tipo:row.tipo,monto:cr.monto,registrado_el:row.registrado_el}); if(id){cr.id=id;cr._id=id;} return true; }
   if(error){console.error('Error guardando saldo a favor:',error); _avisoCandadoEmpresa(error); return false;}
   cr.id=data.id; cr._id=data.id; return true;
 }
@@ -1152,7 +1169,12 @@ async function guardarMovimientoBanco(m){
     empresa:(m.empresa=empresaDeCuenta(m.cuentaId)||m.empresa||'SEFE')};
   if (m._nuevo) {
     delete m._nuevo;
+    // La hora de la compu viaja con el movimiento: si la red reenvía la misma
+    // solicitud, la copia trae la misma huella y la base la rechaza.
+    if(!m.registradoEl) m.registradoEl = new Date().toISOString();
+    row.registrado_el = m.registradoEl;
     const {data,error} = await sb.from('movimientos_banco').insert(row).select().single();
+    if(error && _esReenvio(error)){ m.id = await _idYaGuardado('movimientos_banco',{cuenta_id:row.cuenta_id,tipo:row.tipo,monto:row.monto,registrado_el:row.registrado_el}); return; }
     if(error){console.error('Error guardando movimiento:',error); m._nuevo=true;}
     else m.id = data.id;
   } else {

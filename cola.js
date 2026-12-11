@@ -142,8 +142,13 @@
       let fila = ya.data && ya.data[0];
       if (!fila) {
         const ins = await sb.from('cobros_ruta').insert(r).select().single();
-        if (ins.error) return { error: ins.error };
-        fila = ins.data;
+        if (ins.error && (ins.error.code === '23505' || /duplicate key/i.test(String(ins.error.message || '')))) {
+          // La red lo reenvió y ya estaba guardado: se usa el que quedó.
+          const ya2 = await sb.from('cobros_ruta').select('*').eq('documento_id', r.documento_id).eq('monto', r.monto).eq('fecha', r.fecha).limit(1);
+          fila = ya2.data && ya2.data[0];
+          if (!fila) return { ok: true };
+        } else if (ins.error) return { error: ins.error };
+        else fila = ins.data;
       }
       // La copia de esta pantalla adopta el id real.
       try {
