@@ -63,8 +63,13 @@ const { chromium } = require('playwright');
   ok('deuda: Q620 en efectivo + 1 documento, desde ayer', dd && dd.dinero === 620 && dd.docs === 1 && dd.desde === await p.evaluate(() => __f.ayer), dd);
   await p.evaluate(() => go('cuadre')); await p.waitForTimeout(400);
   let h = await p.evaluate(() => document.getElementById('cuadre-body').innerHTML);
-  ok('Cuadre: la tarjeta del repartidor dice "⚠ 2 atrasados"', /⚠ 2 atrasados/.test(h));
-  ok('Cuadre: los atrasados salen en rojo con "atrasado, hace…"', (h.match(/cq-atras/g) || []).length === 2 && /atrasado, hace 1 día|atrasado, hace \d+ días/.test(h));
+  // Desde el 11-12-2026 el Cuadre va por DÍA DE RUTA: abre en la ruta de ayer
+  // (lo que el piloto hizo ayer), y en el día de hoy avisa lo pendiente de otros días.
+  ok('Cuadre: abre en la ruta de ayer, con el cobro y la contraseña de ayer', await p.evaluate(() => _cuadreFecha === __f.ayer) && /ECOVIS/.test(h) && /F1-4401/.test(h));
+  await p.evaluate(async () => { _cuadreDia(__f.hoy); await renderCuadre(); });
+  const h2 = await p.evaluate(() => document.getElementById('cuadre-body').innerHTML);
+  ok('Cuadre de hoy: avisa que quedan cosas sin recibir de otros días', /Quedan cosas sin recibir de otros días/.test(h2) && !/F1-4401/.test(h2), [/Quedan cosas/.test(h2), /F1-4401/.test(h2), await p.evaluate(()=>JSON.stringify(_cuadreDiasPendientes(__f.hoy)))]);
+  await p.evaluate(async () => { _cuadreDia(__f.ayer); await renderCuadre(); });
   // logística lo recibe hoy → deja de deber, y sigue viéndose en el cuadre de hoy como recibido
   await p.evaluate(() => { _cuadreMarcar('d1', true); _cuadreMarcar('c1', true); }); await p.waitForTimeout(200);
   ok('al marcarlo recibido hoy: ya no debe nada', await p.evaluate(() => cuadreDeuda(1) === null));

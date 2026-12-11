@@ -3327,15 +3327,21 @@ function _cuadreNombres(pid){
 // Arranca el 26-11-2026 (primer cuadre cerrado): lo de antes no se arrastra.
 const CUADRE_ARRASTRE_DESDE='2026-11-26';
 function _diasEntre(a,b){return Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/864e5);}
-function _cuadreItems(pid,dia){
+// porRuta=true (la pantalla Cuadre, desde el 11-12-2026): SOLO lo de la ruta
+// de ese día (lo que el piloto cobró/entregó ese día), aunque se cuadre al
+// día siguiente. Sin porRuta (avisos del piloto): lo de ese día + lo de días
+// anteriores que sigue sin entregar en bodega.
+function _cuadreItemsDia(pid,dia){return _cuadreItems(pid,dia,true);}
+window._cuadreItemsDia=_cuadreItemsDia;
+function _cuadreItems(pid,dia,porRuta){
   const nombres=_cuadreNombres(pid); const items=[];
   const refDoc=d=>(d.serie&&d.numeroDte)?(d.serie+'-'+d.numeroDte):refPed(d);
   const enDia=f=>f&&fechaLocalDe(f)===dia;
   // ¿Es de un día anterior y sigue pendiente (o se recibió justo ese día)?
-  const arrastra=(f,rec)=>{if(!f)return false;const x=fechaLocalDe(f);return x<dia&&x>=CUADRE_ARRASTRE_DESDE&&(!rec||enDia(rec.fecha));};
+  const arrastra=porRuta?(()=>false):((f,rec)=>{if(!f)return false;const x=fechaLocalDe(f);return x<dia&&x>=CUADRE_ARRASTRE_DESDE&&(!rec||enDia(rec.fecha));});
   const delTxt=f=>{const x=fechaLocalDe(f);return x<dia?' · del '+fdate(x+'T12:00:00'):'';};
   // Dinero: cobros del día + los de antes que siguen sin entregar/depositar.
-  (cobrosRuta||[]).filter(c=>nombres.has(c.piloto)&&(enDia(c.fecha)||enDia(c.recibidoFecha)||['cobrado','depositado'].includes(c.estado))).forEach(c=>{
+  (cobrosRuta||[]).filter(c=>nombres.has(c.piloto)&&(porRuta?enDia(c.fecha):(enDia(c.fecha)||enDia(c.recibidoFecha)||['cobrado','depositado'].includes(c.estado)))).forEach(c=>{
     const ok=['recibido','procesado'].includes(c.estado);
     items.push({grupo:c.modo==='cheque'?'cheque':'efectivo',key:'c'+c.id,cobroId:c.id,monto:Number(c.monto)||0,
       titulo:(c.modo==='cheque'?'Cheque '+(c.cheque||'')+(c.banco?' ('+c.banco+')':''):'Efectivo')+' · '+c.docNum,
@@ -3456,7 +3462,7 @@ async function _cqNotaGuardar(pid,fecha,key,texto){
 }
 // Nota por cosa: ventanita para escribirla / cambiarla / borrarla.
 function _cqNotaItem(pid,key){
-  const it=_cuadreItems(pid,_cuadreFecha).find(x=>x.key===key); if(!it)return;
+  const it=_cuadreItemsDia(pid,_cuadreFecha).find(x=>x.key===key); if(!it)return;
   const n=_cqNotas.item[pid+'|'+key];
   openMod('📝 Nota · '+(it.cli||it.titulo),
     `<p style="font-size:12px;color:var(--muted);margin:0 0 10px">${escHtml([it.kind,it.ref].filter(Boolean).join(' · '))}${it.monto?' · '+money(it.monto):''}</p>
@@ -3486,15 +3492,45 @@ function _cqNotaGenInput(pid){
   },900);
 }
 Object.assign(window,{_cqNotaItem,_cqNotaGenInput});
+// Día que abre el Cuadre: el último día de ruta ANTES de hoy que tuvo algo
+// (el cuadre se hace en la mañana con la ruta de ayer; el lunes, la del sábado).
+function _cuadreDiaDefecto(){
+  const hoy=fechaHoyGT();
+  const ids=_cuadreRepIds();
+  for(let i=1;i<=7;i++){
+    const d=new Date(hoy+'T12:00:00');d.setDate(d.getDate()-i);
+    const f=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+    if(ids.some(id=>_cuadreItemsDia(id,f).length))return f;
+  }
+  const d=new Date(hoy+'T12:00:00');d.setDate(d.getDate()-1);
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function _cuadreRepIds(){
+  const ids=(typeof repartidores==='function'?repartidores():[]).map(r=>String(r.pilotoId!=null?r.pilotoId:r.id));
+  (pilotos||[]).forEach(p=>{if(!ids.includes(String(p.id)))ids.push(String(p.id));});
+  return ids;
+}
+// Días anteriores (últimas 2 semanas) que todavía tienen cosas sin recibir.
+function _cuadreDiasPendientes(diaActual){
+  const hoy=fechaHoyGT(), ids=_cuadreRepIds(), out=[];
+  for(let i=1;i<=14;i++){
+    const d=new Date(hoy+'T12:00:00');d.setDate(d.getDate()-i);
+    const f=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+    if(f<CUADRE_ARRASTRE_DESDE||f===diaActual)continue;
+    const n=ids.reduce((s,id)=>s+_cuadreItemsDia(id,f).filter(x=>!x.recibido).length,0);
+    if(n)out.push({f,n});
+  }
+  return out;
+}
 async function renderCuadre(){
   const box=document.getElementById('cuadre-body'); if(!box)return;
-  if(!_cuadreFecha)_cuadreFecha=fechaHoyGT();
+  if(!_cuadreFecha)_cuadreFecha=_cuadreDiaDefecto();
   const dia=_cuadreFecha;
   await _cuadreCargar(dia);
   // Repartidores con algo que cuadrar ese día (o con un cuadre ya cerrado).
   const reps=(typeof repartidores==='function'?repartidores():[]).map(r=>({id:r.pilotoId!=null?r.pilotoId:r.id,nombre:r.nombre}));
   (pilotos||[]).forEach(p=>{if(!reps.some(r=>String(r.id)===String(p.id)))reps.push({id:p.id,nombre:p.nombre});});
-  const filas=reps.map(r=>{const it=_cuadreItems(r.id,dia);const row=_cuadresDia[String(r.id)]||null;return {...r,items:it,pend:it.filter(x=>!x.recibido).length,row,cerrado:(row&&!_cuadreReabierto(row))?row:null};})
+  const filas=reps.map(r=>{const it=_cuadreItemsDia(r.id,dia);const row=_cuadresDia[String(r.id)]||null;return {...r,items:it,pend:it.filter(x=>!x.recibido).length,row,cerrado:(row&&!_cuadreReabierto(row))?row:null};})
     .filter(r=>r.items.length||r.row).sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'));
   if(_cuadrePid&&!filas.some(r=>String(r.id)===String(_cuadrePid)))_cuadrePid='';
   if(!_cuadrePid&&filas.length)_cuadrePid=String(filas[0].id);
@@ -3533,7 +3569,9 @@ async function renderCuadre(){
     </div>`;
     const soloP=!!window._cuadreSoloPend;
     const fila=x=>{
-      const dis=(!puede||cerr||x.bloqueado);
+      // Cerrado: lo ya recibido queda fijo, pero lo que el piloto trae tarde
+      // (ej. una contraseña al día siguiente) se puede marcar sin reabrir.
+      const dis=(!puede||x.bloqueado||(cerr&&x.recibido));
       const kind=(x.grupo==='efectivo'&&x.kind==='Efectivo')?'':x.kind;
       const linea2=[kind,x.ref,x.det].filter(Boolean).join(' · ');
       const chipE=x.estado?`<span class="cq2-est">${escHtml(x.estado)}</span>`:'';
@@ -3554,7 +3592,7 @@ async function renderCuadre(){
       const tot=(g==='efectivo'||g==='cheque')?`<span class="cq2-gt num">${money(xs.reduce((s,x)=>s+x.monto,0))}</span>`:'';
       return `<div class="cq2-g">
         <div class="cq2-gh"><span class="cq2-gl">${lbl}</span><span class="cq2-gc${r===xs.length?' ok':''}">${r}/${xs.length}</span>${tot}
-          ${(puede&&!cerr&&pendG.length>1)?`<button type="button" class="cq2-all" onclick="_cuadreMarcarGrupo('${g}')">✓ Marcar todo</button>`:''}</div>
+          ${(puede&&pendG.length>1)?`<button type="button" class="cq2-all" onclick="_cuadreMarcarGrupo('${g}')">✓ Marcar todo</button>`:''}</div>
         ${vis.length?vis.map(fila).join(''):`<div class="cq2-g-ok">✓ Todo recibido</div>`}
       </div>`;}).join('');
     const veh=vehiculoDe(sel.id,dia);
@@ -3592,8 +3630,10 @@ async function renderCuadre(){
         <input type="date" value="${dia}" onchange="_cuadreDia(this.value)">
         <button type="button" class="btn btn-ghost btn-sm" onclick="_cuadreDia('${_diaMas(1)}')" title="Día siguiente">›</button>
         ${dia!==fechaHoyGT()?`<button type="button" class="btn btn-ghost btn-sm" onclick="_cuadreDia(fechaHoyGT())">Hoy</button>`:''}</div>
+      <div class="cq2-ruta">${dia===fechaHoyGT()?'Ruta de <b>hoy</b>':'Ruta del <b>'+(()=>{const d=new Date(dia+'T12:00:00');return d.toLocaleDateString('es-GT',{weekday:'long',day:'numeric',month:'long'});})()+'</b>'} · lo que cada piloto cobró y entregó ese día</div>
       <div class="cq2-top-r">${filas.length?`<span><b>${filas.length}</b> repartidor${filas.length!==1?'es':''}</span><span><b>${nCerr}</b> cuadrado${nCerr!==1?'s':''}</span><span><b>${nPend}</b> cosa${nPend!==1?'s':''} pendiente${nPend!==1?'s':''}</span>`:''}</div>
     </div>
+    ${(()=>{const pd=_cuadreDiasPendientes(dia);return pd.length?`<div class="cq2-pend">⚠ Quedan cosas sin recibir de otros días: ${pd.map(x=>`<button type="button" onclick="_cuadreDia('${x.f}')">${fdate(x.f+'T12:00:00')} · ${x.n}</button>`).join('')}</div>`:'';})()}
     <div class="cq2-wrap">
       <div class="cq2-lista">${filas.length?filas.map(tarjeta).join(''):'<div class="empty">Ningún repartidor tiene nada que cuadrar ese día.</div>'}</div>
       <div class="panel cq2-det">${detalle}</div>
@@ -3608,14 +3648,14 @@ function _cuadreDif(esp){const i=document.getElementById('cq-contado'),o=documen
 function _cuadreFiltro(soloPend){window._cuadreSoloPend=!!soloPend;renderCuadre();}
 // Marcar recibidas todas las cosas pendientes de un grupo (ej. todas las facturas firmadas).
 function _cuadreMarcarGrupo(g){
-  const its=_cuadreItems(_cuadrePid,_cuadreFecha).filter(x=>x.grupo===g&&!x.recibido&&!x.bloqueado);
+  const its=_cuadreItemsDia(_cuadrePid,_cuadreFecha).filter(x=>x.grupo===g&&!x.recibido&&!x.bloqueado);
   its.forEach(x=>{try{_cuadreMarcar(x.key,true);}catch(e){console.warn(e);}});
 }
 Object.assign(window,{_cuadreVer,_cuadreDia,_cuadreDif,_cuadreFiltro,_cuadreMarcarGrupo});
 // Marcar / desmarcar una cosa como recibida (se guarda en su registro).
 function _cuadreMarcar(key,on){
   if(!(canAsignarPiloto()||currentRole==='admin')){toast('Sin permiso','Solo logística recibe el cuadre',true);renderCuadre();return;}
-  const it=_cuadreItems(_cuadrePid,_cuadreFecha).find(x=>x.key===key); if(!it)return;
+  const it=_cuadreItemsDia(_cuadrePid,_cuadreFecha).find(x=>x.key===key); if(!it)return;
   const marca=on?{por:currentUser,fecha:new Date().toISOString()}:undefined;
   if(it.cobroId!=null){
     const c=cobrosRuta.find(x=>x.id===it.cobroId); if(!c||c.estado==='procesado')return;
@@ -3696,7 +3736,7 @@ function _cuadreRecordatorio(pid,key){
   const man=(()=>{const d=new Date(fechaHoyGT()+'T12:00:00');d.setDate(d.getDate()+1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');})();
   let titulo, nota;
   if(key){
-    const it=_cuadreItems(pid,dia).find(x=>x.key===key);
+    const it=_cuadreItemsDia(pid,dia).find(x=>x.key===key);
     titulo='Cuadre '+nom+': falta '+(it?it.titulo:'algo');
     nota=[it&&it.sub,it&&it.monto?money(it.monto):'','Cuadre del '+fdate(dia+'T12:00:00')].filter(Boolean).join(' · ');
   }else{
@@ -3708,7 +3748,7 @@ function _cuadreRecordatorio(pid,key){
 }
 window._cuadreRecordatorio=_cuadreRecordatorio;
 async function cerrarCuadre(pid){
-  const dia=_cuadreFecha; const its=_cuadreItems(pid,dia);
+  const dia=_cuadreFecha; const its=_cuadreItemsDia(pid,dia);
   const nombre=((pilotos||[]).find(p=>String(p.id)===String(pid))||{}).nombre||_nombreRepartidor(pid)||'';
   const esperado=its.filter(x=>x.grupo==='efectivo'&&x.fisico).reduce((s,x)=>s+x.monto,0);
   const contado=Number(document.getElementById('cq-contado')?.value)||0;
