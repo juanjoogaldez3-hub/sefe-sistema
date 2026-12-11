@@ -68,7 +68,7 @@ const { chromium } = require('playwright');
   ok('Cuadre: abre en la ruta de ayer, con el cobro y la contraseña de ayer', await p.evaluate(() => _cuadreFecha === __f.ayer) && /ECOVIS/.test(h) && /F1-4401/.test(h));
   await p.evaluate(async () => { _cuadreDia(__f.hoy); await renderCuadre(); });
   const h2 = await p.evaluate(() => document.getElementById('cuadre-body').innerHTML);
-  ok('Cuadre de hoy: avisa que quedan cosas sin recibir de otros días', /Quedan cosas sin recibir de otros días/.test(h2) && !/F1-4401/.test(h2), [/Quedan cosas/.test(h2), /F1-4401/.test(h2), await p.evaluate(()=>JSON.stringify(_cuadreDiasPendientes(__f.hoy)))]);
+  ok('Cuadre de hoy: lo de ayer sin recibir sale en "Pendiente de días anteriores" (y el aviso de arriba)', /Quedan cosas sin recibir de otros días/.test(h2) && /Pendiente de días anteriores/.test(h2) && /F1-4401/.test(h2));
   await p.evaluate(async () => { _cuadreDia(__f.ayer); await renderCuadre(); });
   // logística lo recibe hoy → deja de deber, y sigue viéndose en el cuadre de hoy como recibido
   await p.evaluate(() => { _cuadreMarcar('d1', true); _cuadreMarcar('c1', true); }); await p.waitForTimeout(200);

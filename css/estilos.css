@@ -1026,3 +1026,11 @@ tr.fila-atrasada>td:first-child{box-shadow:inset 3px 0 0 var(--danger)}
 .cq2-pend button:hover{background:#FFF4DE}
 @media(max-width:600px){.cq2-ruta{order:3;width:100%}}
 .cq2-corr{display:block;margin-top:5px;background:#FFF1E0;border:1px solid #F3C98F;border-radius:7px;padding:5px 8px;font-size:11.5px;color:#7a4a07;white-space:normal}
+/* Cuadre: pendiente de días anteriores */
+.cq2-prev{background:#FDF3E6;border:1px solid #F0D29A;border-radius:11px;padding:10px 10px 4px}
+.cq2-prev .cq2-gh{border-bottom-color:#F0D29A}
+.cq2-prev .cq2-gl{color:#7a4a07}
+.cq2-prev-s{margin-left:auto;font-size:11px;color:#9a6a1a}
+.cq2-prev .cq2-it{background:transparent}
+.cq2-prev .cq2-it + .cq2-it{border-top-color:#F3DFB5}
+@media(max-width:600px){.cq2-prev-s{display:none}}
