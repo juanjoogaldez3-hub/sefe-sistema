@@ -651,6 +651,10 @@ function openAbono(id){
      <div id="ab-exceso" style="display:none;font-size:11.5px;color:#7A4A07;background:var(--warn-bg,#fff8e6);border:1px solid rgba(168,130,0,.2);border-radius:8px;padding:7px 10px;margin:-4px 0 10px"></div>
      <div class="row"><div><label>Referencia / No. boleta / cheque</label><input id="ab-ref" placeholder="Opcional"></div></div>
      <div class="row">${selectorCuentaBancoHTML('ab-cuenta','¿A qué cuenta entró el dinero?',null,f.empresa||'SEFE')}</div>
+     ${(()=>{const cps=(typeof cobrosRuta!=='undefined'?cobrosRuta:[]).filter(c=>c.docId===f.id&&c.estado!=='procesado');if(!cps.length)return '';const c=cps[0];
+        return `<div class="note" style="margin:0 0 12px;background:#FDF3E6;border-color:#F0D29A;color:#7a4a07"><span>🚚 Esta factura tiene un <b>cobro en ruta</b> de ${escHtml(c.piloto||'')}: ${c.modo==='cheque'?'cheque '+escHtml(c.cheque||''):'efectivo'} <b>${money(c.monto)}</b>${c.noRecibo?' · recibo '+escHtml(c.noRecibo):''}.
+          <label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;cursor:pointer;color:var(--ink)"><input type="checkbox" id="ab-es-ruta" data-cobro="${c.id}" checked style="width:auto;margin-top:2px"> <span>Este pago <b>es ese cobro</b>: al guardar, el cobro en ruta queda procesado (no se queda trabado en Cobros en ruta).</span></label>
+          <div style="font-size:11.5px;margin-top:6px">Lo normal es procesarlo desde <b>Cobros → Cobros en ruta → Procesar abono</b>.</div></span></div>`;})()}
      ${compFotoHTML()}
      <div class="note n-danger" id="ab-err" style="display:none;margin-bottom:0"><svg viewBox="0 0 24 24"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg><span></span></div>`,
     ()=>{
@@ -680,6 +684,14 @@ function openAbono(id){
         const _ab={fecha:_fecha,monto:aplicado,metodo:_met,referencia:_ref,
           noRecibo:_rec,comprobante:_compFoto,cuentaBancoId:_cta,empresa:f.empresa||empresaParaNuevo(),
           registradoPor:currentUser,registradoEl:new Date().toISOString(),anulado:false};
+        // ¿Es el cobro en ruta del piloto? Se liga y queda procesado.
+        const _chk=document.getElementById('ab-es-ruta');
+        if(_chk&&_chk.checked){
+          const _cr=(typeof cobrosRuta!=='undefined'?cobrosRuta:[]).find(c=>String(c.id)===String(_chk.dataset.cobro)&&c.estado!=='procesado');
+          if(_cr){_ab.origenCobroRuta=_cr.id;_cr.estado='procesado';_cr.procesadoPor=currentUser;_cr.procesadoFecha=new Date().toISOString();
+            if(typeof guardarCobroRuta==='function')guardarCobroRuta(_cr);
+            logAudit('Cobro en ruta procesado (desde Registrar abono)',(_cr.docNum||'')+' · '+(_cr.cliente||'')+' · '+money(_cr.monto));}
+        }
         f.abonos.push(_ab);
         f.estadoPago=arInfo(f).estado;
         if(typeof guardarAbono==='function')guardarAbono(f.id,_ab);
@@ -918,6 +930,16 @@ function guardarPagoGlobal(){
     f.abonos=f.abonos||[];
     const _ab={fecha,monto,metodo,referencia,noRecibo:recibo,cuentaBancoId,empresa:f.empresa||empresaParaNuevo(),
       registradoPor:currentUser,registradoEl:hoy,anulado:false};
+    // Si la factura queda pagada y tenía un cobro en ruta pendiente del
+    // piloto, ese cobro era este pago: se liga y queda procesado.
+    if(arInfo(Object.assign({},f,{abonos:(f.abonos||[]).concat([_ab])})).saldo<=0.001){
+      (typeof cobrosRuta!=='undefined'?cobrosRuta:[]).filter(c=>c.docId===f.id&&c.estado!=='procesado').forEach((c,k)=>{
+        if(k===0)_ab.origenCobroRuta=c.id;
+        c.estado='procesado';c.procesadoPor=currentUser;c.procesadoFecha=hoy;
+        if(typeof guardarCobroRuta==='function')guardarCobroRuta(c);
+        logAudit('Cobro en ruta procesado (desde pago global)',(c.docNum||'')+' · '+(c.cliente||'')+' · '+money(c.monto));
+      });
+    }
     f.abonos.push(_ab);
     const nuevo=arInfo(f);f.estadoPago=nuevo.estado;
     facturasAbonadas++;
