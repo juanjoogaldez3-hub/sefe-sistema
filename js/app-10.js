@@ -3627,7 +3627,7 @@ async function renderCuadre(){
           ${(()=>{const n=_cqNotas.item[sel.id+'|'+x.key];return n&&n.nota?`<span class="cq2-nota-it" onclick="event.preventDefault();event.stopPropagation();_cqNotaItem('${sel.id}','${x.key}')">📝 ${escHtml(n.nota)} <em>· ${escHtml(n.por||'')}</em></span>`:'';})()}
         </span>
         <span class="cq2-it-r">${x.monto?`<b class="num">${money(x.monto)}</b>`:''}${chipE}</span>
-        <span class="cq2-it-a">${puede&&!_cqNotas.item[sel.id+'|'+x.key]?`<button type="button" class="cq2-ic" title="Agregar una nota a esta entrega" onclick="event.preventDefault();event.stopPropagation();_cqNotaItem('${sel.id}','${x.key}')">📝</button>`:''}${x.grupo==='contrasena'&&x.docId?_cqRecContraBtn(x.docId):''}${(!x.recibido&&typeof openRecordatorio==='function')?`<button type="button" class="cq2-ic" title="Crear un recordatorio de esto (quedó pendiente)" onclick="event.preventDefault();event.stopPropagation();_cuadreRecordatorio('${sel.id}','${x.key}')">📌</button>`:''}</span>
+        <span class="cq2-it-a">${puede&&!_cqNotas.item[sel.id+'|'+x.key]?`<button type="button" class="cq2-ic" title="Agregar una nota a esta entrega" onclick="event.preventDefault();event.stopPropagation();_cqNotaItem('${sel.id}','${x.key}')">📝</button>`:''}${x.grupo==='contrasena'&&x.docId&&puede?`<button type="button" class="cq2-ic" title="Corregir el número de contraseña o la fecha de pago" onclick="event.preventDefault();event.stopPropagation();_cqEditContra(${x.docId})">✏️</button>`:''}${x.grupo==='contrasena'&&x.docId?_cqRecContraBtn(x.docId):''}${(!x.recibido&&typeof openRecordatorio==='function')?`<button type="button" class="cq2-ic" title="Crear un recordatorio de esto (quedó pendiente)" onclick="event.preventDefault();event.stopPropagation();_cuadreRecordatorio('${sel.id}','${x.key}')">📌</button>`:''}</span>
       </label>`;
     };
     const grupos=_CUADRE_GRUPOS.map(([g,lbl])=>{const xs=its.filter(x=>x.grupo===g); if(!xs.length)return '';
@@ -3746,6 +3746,43 @@ function _cqRecContraBtn(docId){
   if(r)return `<span class="badge b-ok" style="white-space:nowrap;font-size:10.5px" title="${escHtml(r.titulo||'')} · ${escHtml(r.asignadoA||'')}">🔔 ${r.fechaVencimiento?fdate(String(r.fechaVencimiento).slice(0,10)+'T12:00:00'):'Recordatorio'}</span>`;
   return `<button type="button" class="btn btn-ghost btn-sm" style="white-space:nowrap;color:var(--blue)" title="Agendar el cobro de esta contraseña en Recordatorios" onclick="event.preventDefault();event.stopPropagation();_cuadreRecContra(${docId})">🔔<span class="cq2-txt-m"> Recordar cobro</span></button>`;
 }
+// Corregir desde el Cuadre el No. de contraseña (y la fecha de pago) que el
+// piloto anotó mal. Lo hace logística/contabilidad, aunque ya esté recibida.
+// Queda en entregaInfo.correcciones (sale en el cuadre y el comprobante), en
+// la auditoría, y se actualiza el recordatorio de cobro si ya existía.
+function _cqEditContra(docId){
+  if(!canCuadre()){toast('Sin permiso','Solo logística o contabilidad',true);return;}
+  const d=documentos.find(x=>x.id===docId); if(!d||!d.entregaInfo)return;
+  const ei=d.entregaInfo;
+  const ref=d.serie?d.serie+'-'+d.numeroDte:(typeof refPed==='function'?refPed(d):'PED-'+padn(d.numero));
+  openMod('✏️ Corregir contraseña · '+(d.clienteComercial||d.clienteNombre||''),
+    `<p style="font-size:12.5px;color:var(--muted);margin:0 0 12px">Factura ${escHtml(ref)} · entregada por ${escHtml(ei.piloto||'')} ${escHtml(fdatehora(ei.fecha))}</p>
+     <div class="row"><div><label>No. de contraseña</label><input id="cqc-n" value="${escHtml(ei.contrasena||'')}"></div><div><label>Fecha prometida de pago</label><input id="cqc-f" type="date" value="${escHtml(ei.fechaPromesa||'')}"></div></div>
+     <div class="row"><div><label>Motivo <span style="font-weight:400;color:var(--muted-2)">(opcional)</span></label><input id="cqc-m" placeholder="Ej. el piloto anotó 3621 y la contraseña dice 3261"></div></div>
+     <div class="note n-danger" id="cqc-err" style="display:none;margin:8px 0 0"><span></span></div>`,
+    ()=>{
+      const n=($('#cqc-n').value||'').trim(), f=$('#cqc-f').value||null, mot=($('#cqc-m').value||'').trim();
+      const err=t=>{const e=$('#cqc-err');e.style.display='flex';e.querySelector('span').textContent=t;};
+      if(!n)return err('Escribí el número de contraseña');
+      const cambios=[];
+      if(String(ei.contrasena||'')!==n)cambios.push({campo:'contrasena',antes:ei.contrasena||null,despues:n});
+      if(String(ei.fechaPromesa||'')!==String(f||''))cambios.push({campo:'fechaPromesa',antes:ei.fechaPromesa||null,despues:f});
+      if(!cambios.length)return err('No cambiaste nada');
+      ei.contrasena=n; ei.fechaPromesa=f;
+      ei.correcciones=(Array.isArray(ei.correcciones)?ei.correcciones:[]).concat([{fecha:new Date().toISOString(),por:currentUser,motivo:mot,cambios}]);
+      if(typeof guardarDocumento==='function')guardarDocumento(d);
+      // El recordatorio de cobro de esa contraseña (si ya se agendó) también se corrige.
+      const r=_recContraDe(docId);
+      if(r){r.titulo='Contraseña de pago No. '+n; if(f)r.fechaVencimiento=f; if(typeof guardarRecordatorio==='function')guardarRecordatorio(r);}
+      const txt=cambios.map(x=>(x.campo==='contrasena'?'Contraseña':'Fecha de pago')+': '+(x.antes||'—')+' → '+(x.despues||'—')).join(' · ');
+      logAudit('Contraseña corregida (cuadre)',ref+' · '+(d.clienteComercial||d.clienteNombre||'')+' · '+txt+(mot?' · motivo: '+mot:'')+(r?' · recordatorio actualizado':''));
+      closeMod(); renderCuadre();
+      toast('✏️ Contraseña corregida',txt);
+    });
+  const b=$('#m-save');if(b)b.textContent='Guardar corrección';
+  setTimeout(()=>{const i=$('#cqc-n');if(i){i.focus();i.select();}},60);
+}
+window._cqEditContra=_cqEditContra;
 function _cuadreRecContra(docId){
   const d=documentos.find(x=>x.id===docId);if(!d)return;
   if(_recContraDe(docId)){toast('Ya tiene recordatorio','Esta contraseña ya está agendada en Recordatorios');return;}
