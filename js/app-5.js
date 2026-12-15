@@ -1127,7 +1127,9 @@ function openEditarAbono(facturaId,abonoIdx){
     `<div class="row"><div><label>No. de recibo</label><input id="ea-recibo" value="${esc(a.noRecibo)}"></div><div><label>Fecha</label><input id="ea-fecha" type="date" value="${(a.fecha||'').slice(0,10)}"></div></div>
      <div class="row"><div><label>Monto</label><input id="ea-monto" type="number" step="0.01" value="${Number(a.monto)}"></div><div><label>Método</label><select id="ea-met">${_mets.map(m=>`<option ${a.metodo===m?'selected':''}>${m}</option>`).join('')}</select></div></div>
      <div class="row"><div><label>Referencia / No. boleta / cheque</label><input id="ea-ref" value="${esc(a.referencia)}"></div></div>
-     <div class="row"><div><label>Cuenta acreditada</label><select id="ea-cuenta">${_ctaOpts}</select></div></div>
+     ${a.metodo==='Saldo a favor'
+       ?`<div class="row"><div><label>Cuenta acreditada</label><select id="ea-cuenta" disabled><option value="">— No entra a banco (es saldo a favor) —</option></select><div style="font-size:11.5px;color:var(--muted);margin-top:4px">Este abono se pagó con saldo a favor del cliente: ese dinero ya había entrado antes, por eso no lleva cuenta de banco.</div></div></div>`
+       :`<div class="row"><div><label>Cuenta acreditada</label><select id="ea-cuenta">${_ctaOpts}</select></div></div>`}
      ${a.cuentaBancoId?`<div class="note" style="margin-bottom:0;font-size:11.5px;background:var(--warn-bg);color:#7A4A07;border-color:rgba(168,130,0,.2)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg><span>Este cobro entró a una cuenta de banco. Si cambiás el monto o la fecha, se ajusta también el movimiento de banco.</span></div>`:''}
      <div class="note n-danger" id="ea-err" style="display:none;margin-top:10px;margin-bottom:0"><svg viewBox="0 0 24 24"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg><span></span></div>`,
     ()=>{
