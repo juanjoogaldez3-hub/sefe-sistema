@@ -2921,6 +2921,10 @@ function _pilToggleMapa(){_pilMapaAbierto=!_pilMapaAbierto;renderMisEntregas();}
 window._pilToggleMapa=_pilToggleMapa;
 function _pilRenderMapa(mias,paradas){
   const wrap=document.getElementById('pil-mapa-wrap'); if(!wrap)return;
+  // Quitado a pedido de Juanjo (15-12-2026): el mapa dentro de Mis entregas no
+  // se usaba; queda solo "Navegar mi ruta" (abre Google Maps con la ruta).
+  // El código de abajo se conserva por si se quiere volver a encender.
+  wrap.innerHTML=''; if(!window._pilMapaActivo)return;
   const dLoc=(mias||[]).filter(d=>{const c=clientes.find(x=>x.id===d.clienteId);return c&&c.lat!=null&&c.lng!=null&&estadoEntrega(d)!=='entregado';})
     .map(d=>{const c=clientes.find(x=>x.id===d.clienteId);return {lat:Number(c.lat),lng:Number(c.lng),n:d.ordenRuta,nombre:d.clienteComercial||d.clienteNombre,parada:false};});
   const pLoc=(paradas||[]).filter(p=>p.lat!=null&&p.lng!=null).map(p=>({lat:Number(p.lat),lng:Number(p.lng),n:p.ordenRuta,nombre:'📌 '+(p.motivo?p.motivo+' · ':'')+p.titulo,parada:true}));

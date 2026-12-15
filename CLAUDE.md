@@ -167,9 +167,12 @@ no existe no rompe nada) y encender la función con el SQL después.
   `https://api.heigit.org/openrouteservice/v2/matrix/driving-car` (misma
   `ORS_API_KEY`, en `js/app-1.js`). El buscador de direcciones gratis de ORS
   (`api.heigit.org/pelias/v1`) ubica mal en Guatemala, así que no se usa:
-  las paradas toman el pin del cliente. El MAPA de Mis entregas sí es de
-  Google (Juanjo lo prefiere): 10,000 cargas gratis/mes y sólo carga al tocar
-  "Ver mapa", así que no cobra. Navegar en Google Maps/Waze sí (son enlaces).
+  las paradas toman el pin del cliente. El MAPA dentro de Mis entregas
+  ("Ver mapa") se quitó el 15-12-2026 a pedido de Juanjo (no se usaba): queda
+  solo "Navegar mi ruta" (enlace a Google Maps, sin costo). Ojo: la cuenta de
+  Google Cloud de la llave tiene la facturación inactiva desde ~14-12-2026
+  (BillingNotEnabledMapError); el mapa de la ficha del cliente cae solo a
+  OpenStreetMap. Navegar en Google Maps/Waze sí (son enlaces).
   Todavía usan Google (fuera de rutas): el buscador de direcciones del
   formulario de cliente (Places) y los mapas de la ficha del cliente.
 
