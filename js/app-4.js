@@ -1341,8 +1341,28 @@ window.gm_authFailure=function(){
       if(c&&cont){cont.innerHTML='';_initMapaClienteOSM(c);}
     }
   }catch(e){}
-  toast('Mapa de Google no disponible','Revisá la llave/APIs en Google Cloud (dominio y facturación). Uso OpenStreetMap por ahora.',true);
+  // Mis entregas: si su mapa está a la vista, también pasa a OpenStreetMap.
+  try{ if(document.getElementById('pil-mapa')&&typeof renderMisEntregas==='function')renderMisEntregas(); }catch(e){}
+  // Aviso suave, una sola vez por sesión (no es un error del usuario: el mapa sigue funcionando).
+  if(!window._gmapsAvisado){window._gmapsAvisado=true;
+    toast('Mapa en modo gratuito','Google Maps no está disponible (cuenta de Google Cloud). Se usa OpenStreetMap: el pin y el guardado funcionan igual.');}
 };
+// Google NO llama a gm_authFailure cuando el problema es la FACTURACIÓN de la
+// cuenta (BillingNotEnabledMapError) ni otros errores de la API: solo lo
+// escribe en la consola y deja el mapa gris con su aviso. Se detecta ahí y se
+// cae a OpenStreetMap igual que con una llave mala (15-12-2026: "al guardar
+// una ubicación en la ficha del cliente tira un error").
+(function(){
+  const orig=console.error;
+  console.error=function(){
+    try{
+      const t=String(arguments[0]||'');
+      if(!_gmapsAuthFail&&/Google Maps JavaScript API (error|warning): *(BillingNotEnabled|ApiNotActivated|RefererNotAllowed|InvalidKey|ExpiredKey|ApiTargetBlocked|DeletedApiProject|ProjectDenied)/i.test(t))
+        setTimeout(()=>{try{window.gm_authFailure();}catch(e){}},0);
+    }catch(e){}
+    return orig.apply(this,arguments);
+  };
+})();
 async function _initMapaClienteGoogle(c){
   const cont=document.getElementById('cli-mapa'); if(!cont)return;
   const gm=await _cargarGoogleMaps();
