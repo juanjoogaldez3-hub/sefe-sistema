@@ -533,6 +533,17 @@ function leerNitsSecundarios(){
 }
 
 // ── CONSULTAR NIT EN SAT (vía backend EcoFactura) ───────────
+// Aviso cuando EcoFactura no devuelve el nombre del NIT. El código 1051 es
+// "NIT válido pero no registrado en la base de datos" de EcoFactura: el NIT
+// existe (dígito correcto) pero su copia del registro de la SAT todavía no lo
+// tiene (NIT nuevos). Se puede guardar igual escribiendo la razón social.
+function _avisoNitNoEncontrado(data){
+  if(data&&String(data.codigo)==='1051')
+    toast('NIT válido, pero EcoFactura aún no lo tiene','Pasa con NIT nuevos. Escribí la razón social a mano, tal como sale en la SAT, y guardá el cliente.',true);
+  else if(data&&String(data.codigo)==='1050')
+    toast('NIT inválido','El dígito verificador no cuadra: revisá el número (el último puede ser K).',true);
+  else toast('NIT no encontrado',(data&&data.mensaje)||'La SAT no devolvió datos para ese NIT',true);
+}
 // Consulta el NIT en el endpoint /api/nit y autocompleta la
 // razón social (y el nombre comercial si está vacío).
 async function buscarRazonSocial(){
@@ -560,7 +571,7 @@ async function buscarRazonSocial(){
     }
     // EcoFactura devuelve { valido, nit, nombre, direccion } o { valido:false, codigo, mensaje }
     if(data.valido===false){
-      toast('NIT no encontrado',data.mensaje||'La SAT no devolvió datos para ese NIT',true);
+      _avisoNitNoEncontrado(data);
       return;
     }
     const razon=data.nombre||'';
@@ -596,7 +607,7 @@ async function buscarRazonSocialSec(btn){
     const r=await fetch(FEL_BACKEND_URL.replace(/\/$/,'')+'/api/nit/'+encodeURIComponent(nit));
     const data=await r.json();
     if(!r.ok&&data.error){toast('Error al consultar',data.error,true);return;}
-    if(data.valido===false){toast('NIT no encontrado',data.mensaje||'La SAT no devolvió datos para ese NIT',true);return;}
+    if(data.valido===false){_avisoNitNoEncontrado(data);return;}
     const razon=data.nombre||'';
     if(razon){
       if(nombreInput)nombreInput.value=razon;
