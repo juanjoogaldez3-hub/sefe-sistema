@@ -77,7 +77,7 @@ function _reqMotivoEsp(){
 }
 function _espRows(c,id){
   return c.items.map((it,i)=>`<tr>
-    <td style="font-weight:600">${it.nombreProveedor||it.nombre}<div style="font-size:10.5px;color:var(--muted)">${it.skuProveedor||it.codigo}</div></td>
+    <td style="font-weight:600">${nomProv(it)}<div style="font-size:10.5px;color:var(--muted)">${it.skuProveedor||it.codigo}</div></td>
     <td><input type="number" min="1" value="${it.cantidad}" style="width:70px;text-align:right" onchange="updEspecialItem(${id},${i},this.value)"></td>
     <td><input type="number" min="0" step="0.01" value="${it.costo}" style="width:90px;text-align:right" onchange="updEspecialItemCosto(${id},${i},this.value)"></td>
     <td class="num" style="font-weight:600">${money(it.cantidad*it.costo)}</td>
@@ -90,7 +90,7 @@ function editarCompraEspecial(id,mantenerMotivo){
   if(c.mes!==mesActual){toast('✗ Compra especial vencida','Solo se puede editar durante el mes de creación',true);return;}
   if(!mantenerMotivo)_motivoCompraEsp='';
 
-  const opts=deEmpresa(productos).map(p=>`<option value="${p.skuProveedor||p.codigo} — ${p.nombreProveedor||p.nombre}">`).join(''); // multiempresa
+  const opts=deEmpresa(productos).map(p=>`<option value="${p.skuProveedor||p.codigo} — ${nomProv(p)}">`).join(''); // multiempresa
   openMod('Editar compra especial · CMP-'+padn(c.id),`
     <p style="font-size:12.5px;color:var(--muted);margin-bottom:10px">${c.proveedorNombre} · Los cambios de cantidad ajustan el inventario en tiempo real; el costo alimenta la reportería de promedio.</p>
     <div style="margin-bottom:13px"><label style="font-size:11px;font-weight:700;color:var(--muted-2);text-transform:uppercase;letter-spacing:.4px">Motivo del cambio (obligatorio)</label>
@@ -122,7 +122,7 @@ function updEspecialItem(compraId,idx,val){
   if(prod)aplicarStock(prod,delta,'caja');
   it.cantidad=nuevaCant;it.recibido=nuevaCant;
   c.total=c.items.reduce((s,x)=>s+x.cantidad*x.costo,0);
-  if(delta&&prod)logAudit('Inventario · compra especial','CMP-'+padn(compraId)+' · '+(it.nombreProveedor||it.nombre)+' · '+(delta>0?'+':'')+delta+' und → stock '+prod.stock+' · motivo: '+mot);
+  if(delta&&prod)logAudit('Inventario · compra especial','CMP-'+padn(compraId)+' · '+(nomProv(it))+' · '+(delta>0?'+':'')+delta+' und → stock '+prod.stock+' · motivo: '+mot);
   if(typeof guardarCompra==='function')guardarCompra(c);
   $('#esp-rows').innerHTML=_espRows(c,compraId);
 }
@@ -137,7 +137,7 @@ function updEspecialItemCosto(compraId,idx,val){
   if(nuevo!==viejo){
     it.costo=nuevo;
     c.total=c.items.reduce((s,x)=>s+x.cantidad*x.costo,0);
-    logAudit('Compra especial · costo','CMP-'+padn(compraId)+' · '+(it.nombreProveedor||it.nombre)+' · '+money(viejo)+' → '+money(nuevo)+' · motivo: '+mot);
+    logAudit('Compra especial · costo','CMP-'+padn(compraId)+' · '+(nomProv(it))+' · '+money(viejo)+' → '+money(nuevo)+' · motivo: '+mot);
     if(typeof guardarCompra==='function')guardarCompra(c);
   }
   $('#esp-rows').innerHTML=_espRows(c,compraId);
@@ -150,7 +150,7 @@ function quitarEspecialItem(compraId,idx){
   const it=c.items[idx];
   const prod=productos.find(p=>p.id===it.id);
   if(prod)aplicarStock(prod,-it.cantidad,'caja');
-  logAudit('Inventario · compra especial','CMP-'+padn(compraId)+' · quitado '+(it.nombreProveedor||it.nombre)+' · -'+it.cantidad+' und → stock '+(prod?prod.stock:'?')+' · motivo: '+mot);
+  logAudit('Inventario · compra especial','CMP-'+padn(compraId)+' · quitado '+(nomProv(it))+' · -'+it.cantidad+' und → stock '+(prod?prod.stock:'?')+' · motivo: '+mot);
   c.items.splice(idx,1);
   c.total=c.items.reduce((s,x)=>s+x.cantidad*x.costo,0);
   if(typeof guardarCompra==='function')guardarCompra(c);
@@ -163,15 +163,15 @@ function addEspecialItem(compraId){
   const mot=_reqMotivoEsp();if(mot==null)return;
   const c=compras.find(x=>x.id===compraId);if(!c)return;
   const v=($('#esp-add').value||'').trim();if(!v)return;
-  const p=((typeof deEmpresa==='function')?deEmpresa(productos):productos).find(x=>`${x.skuProveedor||x.codigo} — ${x.nombreProveedor||x.nombre}`===v||x.codigo.toLowerCase()===v.toLowerCase()||x.nombre.toLowerCase().includes(v.toLowerCase()));
+  const p=((typeof deEmpresa==='function')?deEmpresa(productos):productos).find(x=>`${x.skuProveedor||x.codigo} — ${nomProv(x)}`===v||x.codigo.toLowerCase()===v.toLowerCase()||x.nombre.toLowerCase().includes(v.toLowerCase()));
   if(!p){toast('✗ Producto no encontrado',null,true);return;}
   const ex=c.items.find(it=>it.id===p.id);
   if(ex){ex.cantidad++;ex.recibido++;aplicarStock(productos.find(x=>x.id===p.id),1,'caja');}
-  else{c.items.push({id:p.id,codigo:p.codigo,skuProveedor:p.skuProveedor||p.codigo,nombre:p.nombre,nombreProveedor:p.nombreProveedor||p.nombre,costo:p.costo||0,cantidad:1,recibido:1});
+  else{c.items.push({id:p.id,codigo:p.codigo,skuProveedor:p.skuProveedor||p.codigo,nombre:p.nombre,nombreProveedor:nomProv(p),costo:p.costo||0,cantidad:1,recibido:1});
     const prod=productos.find(x=>x.id===p.id);if(prod)aplicarStock(prod,1,'caja');}
   c.total=c.items.reduce((s,x)=>s+x.cantidad*x.costo,0);
   const _pAdd=productos.find(x=>x.id===p.id);
-  logAudit('Inventario · compra especial','CMP-'+padn(compraId)+' · '+(p.nombreProveedor||p.nombre)+' · +1 und → stock '+(_pAdd?_pAdd.stock:'?')+' · motivo: '+mot);
+  logAudit('Inventario · compra especial','CMP-'+padn(compraId)+' · '+(nomProv(p))+' · +1 und → stock '+(_pAdd?_pAdd.stock:'?')+' · motivo: '+mot);
   if(typeof guardarCompra==='function')guardarCompra(c);
   $('#esp-add').value='';
   editarCompraEspecial(compraId,true);
@@ -184,7 +184,7 @@ window.addEspecialItem=addEspecialItem;
 // (no aparece el botón Editar). Reusa el motivo obligatorio de arriba.
 function _pendRows(c,id){
   return c.items.map((it,i)=>`<tr>
-    <td style="font-weight:600">${it.nombreProveedor||it.nombre}<div style="font-size:10.5px;color:var(--muted)">${it.skuProveedor||it.codigo}</div></td>
+    <td style="font-weight:600">${nomProv(it)}<div style="font-size:10.5px;color:var(--muted)">${it.skuProveedor||it.codigo}</div></td>
     <td><input type="number" min="1" value="${it.cantidad}" style="width:70px;text-align:right" onchange="updPendItem(${id},${i},'cantidad',this.value)"></td>
     <td><input type="number" min="0" step="0.01" value="${it.costo}" style="width:90px;text-align:right" onchange="updPendItem(${id},${i},'costo',this.value)"></td>
     <td class="num" style="font-weight:600">${money(it.cantidad*it.costo)}</td>
@@ -195,7 +195,7 @@ function editarCompraPendiente(id,mantenerMotivo){
   const c=compras.find(x=>x.id===id);
   if(!c||c.especial||c.anulado||c.estadoRecepcion!=='pendiente'){toast('No editable','Sólo se pueden editar órdenes pendientes (sin recibir). Una vez recibida es inamovible.',true);return;}
   if(!mantenerMotivo)_motivoCompraEsp='';
-  const opts=deEmpresa(productos).map(p=>`<option value="${p.skuProveedor||p.codigo} — ${p.nombreProveedor||p.nombre}">`).join(''); // multiempresa
+  const opts=deEmpresa(productos).map(p=>`<option value="${p.skuProveedor||p.codigo} — ${nomProv(p)}">`).join(''); // multiempresa
   openMod('Editar orden · CMP-'+padn(c.id),`
     <p style="font-size:12.5px;color:var(--muted);margin-bottom:10px">${c.proveedorNombre} · Orden <b>pendiente</b> (sin recibir). Editás cantidad y costo; no toca inventario hasta que la recibás.</p>
     <div style="margin-bottom:13px"><label style="font-size:11px;font-weight:700;color:var(--muted-2);text-transform:uppercase;letter-spacing:.4px">Motivo del cambio (obligatorio)</label>
@@ -226,7 +226,7 @@ function updPendItem(compraId,idx,campo,val){
   if(nuevo!==viejo){
     it[campo]=nuevo;if(campo==='cantidad')it.recibido=0;
     c.total=c.items.reduce((s,x)=>s+x.cantidad*x.costo,0);
-    logAudit('Orden de compra · editada','CMP-'+padn(compraId)+' · '+(it.nombreProveedor||it.nombre)+' · '+campo+' '+viejo+' → '+nuevo+' · motivo: '+mot);
+    logAudit('Orden de compra · editada','CMP-'+padn(compraId)+' · '+(nomProv(it))+' · '+campo+' '+viejo+' → '+nuevo+' · motivo: '+mot);
     if(typeof guardarCompra==='function')guardarCompra(c);
   }
   $('#pend-rows').innerHTML=_pendRows(c,compraId);
@@ -238,7 +238,7 @@ function quitarPendItem(compraId,idx){
   const c=compras.find(x=>x.id===compraId);if(!c||c.especial||c.estadoRecepcion!=='pendiente')return;
   if(c.items.length<=1){toast('No se puede vaciar la orden','Si querés eliminarla, usá el botón Eliminar de la lista',true);return;}
   const it=c.items[idx];
-  logAudit('Orden de compra · editada','CMP-'+padn(compraId)+' · quitado '+(it.nombreProveedor||it.nombre)+' · motivo: '+mot);
+  logAudit('Orden de compra · editada','CMP-'+padn(compraId)+' · quitado '+(nomProv(it))+' · motivo: '+mot);
   c.items.splice(idx,1);
   c.total=c.items.reduce((s,x)=>s+x.cantidad*x.costo,0);
   if(typeof guardarCompra==='function')guardarCompra(c);
@@ -250,13 +250,13 @@ function addPendItem(compraId){
   const mot=_reqMotivoEsp();if(mot==null)return;
   const c=compras.find(x=>x.id===compraId);if(!c||c.especial||c.estadoRecepcion!=='pendiente')return;
   const v=($('#pend-add').value||'').trim();if(!v)return;
-  const p=((typeof deEmpresa==='function')?deEmpresa(productos):productos).find(x=>`${x.skuProveedor||x.codigo} — ${x.nombreProveedor||x.nombre}`===v||x.codigo.toLowerCase()===v.toLowerCase()||x.nombre.toLowerCase().includes(v.toLowerCase()));
+  const p=((typeof deEmpresa==='function')?deEmpresa(productos):productos).find(x=>`${x.skuProveedor||x.codigo} — ${nomProv(x)}`===v||x.codigo.toLowerCase()===v.toLowerCase()||x.nombre.toLowerCase().includes(v.toLowerCase()));
   if(!p){toast('✗ Producto no encontrado',null,true);return;}
   const ex=c.items.find(it=>it.id===p.id);
   if(ex)ex.cantidad++;
-  else c.items.push({id:p.id,codigo:p.codigo,skuProveedor:p.skuProveedor||p.codigo,nombre:p.nombre,nombreProveedor:p.nombreProveedor||p.nombre,costo:p.costo||0,cantidad:1,recibido:0});
+  else c.items.push({id:p.id,codigo:p.codigo,skuProveedor:p.skuProveedor||p.codigo,nombre:p.nombre,nombreProveedor:nomProv(p),costo:p.costo||0,cantidad:1,recibido:0});
   c.total=c.items.reduce((s,x)=>s+x.cantidad*x.costo,0);
-  logAudit('Orden de compra · editada','CMP-'+padn(compraId)+' · agregado '+(p.nombreProveedor||p.nombre)+' · motivo: '+mot);
+  logAudit('Orden de compra · editada','CMP-'+padn(compraId)+' · agregado '+(nomProv(p))+' · motivo: '+mot);
   if(typeof guardarCompra==='function')guardarCompra(c);
   $('#pend-add').value='';
   editarCompraPendiente(compraId,true);

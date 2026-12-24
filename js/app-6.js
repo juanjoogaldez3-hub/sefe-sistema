@@ -2092,8 +2092,8 @@ function initCompra(){
         (p.nombreProveedor||'').toLowerCase().includes(ql)||
         (p.nombre||'').toLowerCase().includes(ql)
       ).map(p=>{
-        const distinto=(p.nombreProveedor&&p.nombreProveedor!==p.nombre);
-        return {texto:`${p.skuProveedor||p.codigo} — ${p.nombreProveedor||p.nombre}`,
+        const distinto=(nomProv(p)!==p.nombre);
+        return {texto:`${p.skuProveedor||p.codigo} — ${nomProv(p)}`,
                 sub:distinto?`Interno: ${p.codigo} · ${p.nombre}`:(p.marca||''), valor:p.id};
       });
     },
@@ -2116,12 +2116,12 @@ function _focoCantCompra(i){
 function _agregarACompra(p){
   const i0=_lineaCompraSinCant();
   if(i0>=0){
-    toast('Poné la cantidad primero','"'+(compraCart[i0].nombreProveedor||compraCart[i0].nombre)+'" está en 0. Escribí cuántos van antes de agregar otro producto.',true);
+    toast('Poné la cantidad primero','"'+(nomProv(compraCart[i0]))+'" está en 0. Escribí cuántos van antes de agregar otro producto.',true);
     _focoCantCompra(i0);return false;
   }
   const ex=compraCart.findIndex(c=>c.id===p.id);
-  if(ex>=0){toast('Ya está en la compra','"'+(p.nombreProveedor||p.nombre)+'" ya está agregado: cambiá su cantidad.');_focoCantCompra(ex);return false;}
-  compraCart.push({id:p.id,codigo:p.codigo,skuProveedor:p.skuProveedor||p.codigo,nombre:p.nombre,nombreProveedor:p.nombreProveedor||p.nombre,costo:p.costo||0,cantidad:0});
+  if(ex>=0){toast('Ya está en la compra','"'+(nomProv(p))+'" ya está agregado: cambiá su cantidad.');_focoCantCompra(ex);return false;}
+  compraCart.push({id:p.id,codigo:p.codigo,skuProveedor:p.skuProveedor||p.codigo,nombre:p.nombre,nombreProveedor:nomProv(p),costo:p.costo||0,cantidad:0});
   return true;
 }
 window.agregarCompraPorId=agregarCompraPorId;
@@ -2130,7 +2130,7 @@ function addCompraProducto(){
   // Buscar también por SKU proveedor
   const q=v.toLowerCase();
   // Multiempresa: resolver solo entre productos de la empresa activa.
-  let p=((typeof deEmpresa==='function')?deEmpresa(productos):productos).find(x=>{const sku=(x.skuProveedor||x.codigo).toLowerCase();const nom=(x.nombreProveedor||x.nombre).toLowerCase();
+  let p=((typeof deEmpresa==='function')?deEmpresa(productos):productos).find(x=>{const sku=(x.skuProveedor||x.codigo).toLowerCase();const nom=(nomProv(x)).toLowerCase();
     return `${sku} — ${nom}`===q||q.startsWith(sku)||q.includes(sku);});
   if(!p)p=buscarProducto(v);
   if(!p){toast('✗ Producto no encontrado','Buscá por Código, SKU proveedor o nombre',true);return;}
@@ -2158,7 +2158,7 @@ function renderCompraForm(){
   if(bloque)bloque.style.display=canCompraEspecial()?'block':'none';
   $('#co-empty').style.display=compraCart.length?'none':'block';
   $('#co-items').innerHTML=compraCart.map((it,i)=>{const _p=productos.find(x=>x.id===it.id);const _esCaja=_p&&(_p.tipoEmpaque==='caja_unidad'||_p.tipoEmpaque==='caja');return `<div class="li">
-    <div><div class="nm">${it.nombreProveedor||it.nombre}<span style="font-size:10px;color:var(--muted);font-weight:400"> · ${it.nombre}</span>${_esCaja?' <span class="badge b-info" style="font-size:9px">cantidad en CAJAS</span>':''}</div><div class="sk">SKU prov: ${it.skuProveedor||it.codigo}</div></div>
+    <div><div class="nm">${nomProv(it)}<span style="font-size:10px;color:var(--muted);font-weight:400"> · ${it.nombre}</span>${_esCaja?' <span class="badge b-info" style="font-size:9px">cantidad en CAJAS</span>':''}</div><div class="sk">SKU prov: ${it.skuProveedor||it.codigo}</div></div>
     <input type="number" min="1" value="${it.cantidad}" placeholder="0" oninput="updCompra(${i},'cantidad',this.value)" onblur="renderCompraForm()"${Number(it.cantidad)>0?'':' style="border-color:var(--danger);background:#FDECEA"'}>
     <input type="number" min="0" step="0.01" value="${it.costo}" oninput="updCompra(${i},'costo',this.value)" onblur="renderCompraForm()">
     <div id="co-line-${i}" style="text-align:right;font-weight:600;grid-column:span 2" class="num">${money(it.cantidad*it.costo)}</div>
@@ -2190,7 +2190,7 @@ $('#co-go').onclick=async ()=>{
   const prov=proveedores.find(p=>p.id===Number($('#co-prov').value));
   if(!prov){toast('✗ Elegí un proveedor','No hay proveedor seleccionado para esta empresa',true);return;}
   // Multiempresa: los productos tienen que ser de la empresa del proveedor.
-  {const i0=_lineaCompraSinCant();if(i0>=0){toast('Falta una cantidad','"'+(compraCart[i0].nombreProveedor||compraCart[i0].nombre)+'" está en 0. Poné la cantidad o quitalo de la compra.',true);_focoCantCompra(i0);return;}}
+  {const i0=_lineaCompraSinCant();if(i0>=0){toast('Falta una cantidad','"'+(nomProv(compraCart[i0]))+'" está en 0. Poné la cantidad o quitalo de la compra.',true);_focoCantCompra(i0);return;}}
   if(avisarCruceEmpresa(compraCart,prov.empresa||'SEFE','esta compra'))return;
   const total=compraCart.reduce((s,it)=>s+it.cantidad*it.costo,0);
   const fecha=$('#co-fecha').value?new Date($('#co-fecha').value+'T12:00:00').toISOString():new Date().toISOString();

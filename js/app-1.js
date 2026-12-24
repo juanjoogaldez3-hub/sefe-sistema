@@ -899,6 +899,17 @@ function soyRepartidor(){
 if(typeof window!=='undefined'){ window.repartidores=repartidores; window._optRepartidores=_optRepartidores; window.tieneEntregasAsignadas=tieneEntregasAsignadas; window.soyRepartidor=soyRepartidor; }
 function canConvertir(){return (currentRole==='admin'||ROLES[currentRole]?.convertirCajas===true)&&!soloLectura();}
 let proveedores=[];
+// Nombre del producto como lo llama el proveedor. Si el campo trae el nombre de un PROVEEDOR
+// (ej. "IDEAS EN PAPEL", error de carga en ~70 productos), se usa el nombre del producto.
+function nomProv(x){
+  if(!x)return '';
+  const np=String(x.nombreProveedor||'').trim();
+  if(!np)return x.nombre||'';
+  const v=np.toLowerCase();
+  if(proveedores.some(pr=>String(pr.nombre||'').trim().toLowerCase()===v))return x.nombre||np;
+  return np;
+}
+window.nomProv=nomProv;
 let compras=[];
 let categorias=[]; // categorías de inventario con su umbral de stock bajo: {nombre, umbralStock}
 let recordatorios=[]; // módulo de recordatorios/tareas: {id,titulo,nota,tipo,refId,refLabel,fechaVencimiento,asignadoA,creadoPor,prioridad,hecho,...}

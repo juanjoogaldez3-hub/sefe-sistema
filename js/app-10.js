@@ -742,7 +742,7 @@ function openProd(id){
     <button type="button" class="btn btn-ghost btn-sm" onclick="escanearBarrasProducto()" title="Escanear con la cámara">📷</button></div></div></div>
   <div class="row"><div style="flex:1"><label>Marca</label><input id="p-marca" placeholder="Opcional" value="${p?(p.marca||''):''}"></div><div style="flex:1"><label>Categoría <span style="color:var(--muted);font-weight:400">(umbral de stock)</span></label><input id="p-categoria" list="p-cat-list" placeholder="Ej. Papel, Jabón…" value="${p?(p.categoria||''):''}"><datalist id="p-cat-list">${[...new Set([...categorias.map(c=>c.nombre),...deEmpresa(productos).map(x=>x.categoria)].map(s=>(s||'').trim()).filter(Boolean))].sort().map(n=>`<option value="${n.replace(/"/g,'&quot;')}"></option>`).join('')}</datalist></div></div>
   <div style="font-size:10.5px;font-weight:700;color:var(--muted-2);text-transform:uppercase;letter-spacing:.5px;margin:2px 0 8px">Nomenclatura del proveedor</div>
-  <div class="row"><div style="flex:2"><label>Nombre del proveedor</label><input id="p-nom-prov" placeholder="Opcional" value="${p?(p.nombreProveedor||''):''}"></div><div><label>SKU del proveedor</label><input id="p-sku-prov" placeholder="Ej. QV-DES-1GL" value="${p?(p.skuProveedor||''):''}"></div></div>
+  <div class="row"><div style="flex:2"><label>Nombre del proveedor</label><input id="p-nom-prov" placeholder="Cómo lo llama el proveedor (opcional)" value="${p?(p.nombreProveedor||''):''}"></div><div><label>SKU del proveedor</label><input id="p-sku-prov" placeholder="Ej. QV-DES-1GL" value="${p?(p.skuProveedor||''):''}"></div></div>
   <div class="row"><div><label id="p-pre-lbl">${(tipoEmp==='caja_unidad'||tipoEmp==='caja')?'Precio de venta CAJA (IVA incl.)':'Precio de venta (IVA incl.)'}</label><input id="p-pre" type="number" step="0.01" value="${p?p.precio:0}" oninput="recalcPrecioUnidad()"></div><div><label>Costo</label><input id="p-cos" type="number" step="0.01" value="${p?(p.costo||0):0}"></div></div>
   <div class="row" id="p-row-preuni" style="display:${tipoEmp==='caja_unidad'?'flex':'none'}"><div><label>Precio de venta UNIDAD (IVA incl.)</label><input id="p-preuni" type="number" step="0.01" value="${p?((p.precioUnidad&&p.precioUnidad>0)?p.precioUnidad:(p.unidadesPorCaja?(Number(p.precio)/Number(p.unidadesPorCaja)).toFixed(2):0)):0}"></div><div style="display:flex;align-items:flex-end"><div style="font-size:11.5px;color:var(--muted);padding-bottom:9px">Se calcula solo (caja ÷ unidades) y podés editarlo. El de arriba es el precio de la caja.</div></div></div>
   <div style="font-size:10.5px;font-weight:700;color:var(--muted-2);text-transform:uppercase;letter-spacing:.5px;margin:2px 0 8px">Empaque y unidad</div>
@@ -770,6 +770,11 @@ function openProd(id){
     const tipoEmpaque=$('#p-tipo').value;
     const unidadesPorCaja=tipoEmpaque==='caja_unidad'?(Number($('#p-upc').value)||0):null;
     if(tipoEmpaque==='caja_unidad'&&!(unidadesPorCaja>0)){toast('Faltan unidades por caja','Indicá cuántas unidades trae una caja',true);return;}
+    // "Nombre del proveedor" es cómo LLAMA el proveedor al producto, no el nombre de la empresa
+    // proveedora: si escriben el nombre de un proveedor (ej. "IDEAS EN PAPEL"), se deja vacío.
+    {const _np=$('#p-nom-prov');const _v=(_np.value||'').trim().toLowerCase();
+     if(_v&&(typeof proveedores!=='undefined'?proveedores:[]).some(pr=>String(pr.nombre||'').trim().toLowerCase()===_v)){
+       _np.value='';toast('Nombre del proveedor','Ese campo es el nombre del PRODUCTO como lo llama el proveedor, no el nombre del proveedor. Lo dejé vacío.');}}
     const datos={codigo:$('#p-cod').value,codigoBarras:($('#p-barras')?.value||'').trim(),nombre:nom,marca:$('#p-marca').value.trim(),skuProveedor:$('#p-sku-prov').value.trim(),nombreProveedor:$('#p-nom-prov').value.trim(),precio:Number($('#p-pre').value)||0,precioUnidad:Number($('#p-preuni')?.value)||0,costo:Number($('#p-cos').value)||0,unidad:$('#p-uni').value,proveedorIds,tipoEmpaque,unidadesPorCaja,categoria:($('#p-categoria')?.value||'').trim()};
     if(p){
       const tipoViejo=p.tipoEmpaque||'unidad';

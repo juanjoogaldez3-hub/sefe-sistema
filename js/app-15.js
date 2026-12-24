@@ -343,7 +343,7 @@ function _pcCopiarPedido(){
   const ls=_pcPedidoLineas(); if(!ls.length){toast('Sin pedido','No hay productos para pedir.');return;}
   const prov=(proveedores||[]).find(p=>String(p.id)===String(_pcProv));
   const txt='Pedido '+_pcEmp()+' — '+(prov?prov.nombre:'')+' — '+fdate(new Date().toISOString())+'\n\n'+
-    ls.map(f=>`${_pcNum(f.sugerido)} ${f.unidad==='caja'?'caja'+(f.sugerido!==1?'s':''):f.unidad} · ${f.p.skuProveedor?f.p.skuProveedor+' · ':''}${f.p.nombreProveedor||f.p.nombre}`).join('\n')+
+    ls.map(f=>`${_pcNum(f.sugerido)} ${f.unidad==='caja'?'caja'+(f.sugerido!==1?'s':''):f.unidad} · ${f.p.skuProveedor?f.p.skuProveedor+' · ':''}${nomProv(f.p)}`).join('\n')+
     '\n\nTotal aprox. (a costo): '+money(ls.reduce((s,f)=>s+f.valorSug,0));
   const ok=()=>toast('📋 Pedido copiado',ls.length+' producto(s). Pegalo en WhatsApp o en el correo.');
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(ok).catch(()=>_pcMostrarTexto(txt));
