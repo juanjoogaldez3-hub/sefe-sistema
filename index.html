@@ -6,11 +6,11 @@
 <title>SEFE · Pedidos y Facturación</title>
 <!-- Versión de la app (se sube en cada publicación junto con los ?v=). Sirve para
      avisar a quien tenga la pantalla abierta que hay una versión nueva. -->
-<script>window.APP_VERSION='v=20261229a';</script>
+<script>window.APP_VERSION='v=20261229b';</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/estilos.css?v=20261229a">
+<link rel="stylesheet" href="css/estilos.css?v=20261229b">
 <!-- PWA: instalable como app (ícono propio, pantalla completa) -->
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#173916">
@@ -33,13 +33,13 @@
 <!-- Librería de Supabase (conexión a la base de datos) -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <!-- Tus credenciales (editás este archivo una sola vez) -->
-<script src="config.js?v=20261229a"></script>
+<script src="config.js?v=20261229b"></script>
 <!-- Lógica de conexión (este lo puedo actualizar sin que pierdas credenciales) -->
-<script src="db.js?v=20261229a"></script>
+<script src="db.js?v=20261229b"></script>
 <!-- Entregas sin señal: cola en el teléfono que se envía sola al volver la conexión -->
-<script src="cola.js?v=20261229a"></script>
+<script src="cola.js?v=20261229b"></script>
 <!-- Sincronización en vivo: evita tener que dar F5 para ver los cambios de los demás -->
-<script src="realtime.js?v=20261229a"></script>
+<script src="realtime.js?v=20261229b"></script>
 </head>
 <body>
 <!-- ══════════ PANTALLA DE CARGA (oculta hasta que se necesite) ══════════ -->
@@ -141,6 +141,7 @@
         <div class="nav-items">
           <button data-view="cobros"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v12M15 9.5a2.5 2.5 0 0 0-2.5-2h-1a2.5 2.5 0 0 0 0 5h1a2.5 2.5 0 0 1 0 5h-1A2.5 2.5 0 0 1 9 14.5"/></svg><span>Cobros</span></button>
           <button data-view="porpagar"><svg viewBox="0 0 24 24"><path d="M20 12V8H6a2 2 0 0 1 0-4h12v4"/><path d="M4 6v12a2 2 0 0 0 2 2h14v-4"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/></svg><span>Por pagar</span></button>
+          <button data-view="facturassat"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15l3 3 3-3"/></svg><span>Facturas SAT</span></button>
           <button data-view="bancos"><svg viewBox="0 0 24 24"><path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3"/></svg><span>Bancos</span></button>
           <button data-view="talonarios"><svg viewBox="0 0 24 24"><path d="M9 2h6a2 2 0 0 1 2 2v16l-3-2-2 2-2-2-3 2V4a2 2 0 0 1 2-2z"/><path d="M9 7h6M9 11h6"/></svg><span>Talonarios</span></button>
         </div>
@@ -636,6 +637,10 @@
       <section class="view" id="v-cuadre">
         <div id="cuadre-body"></div>
       </section>
+      <!-- FACTURAS SAT (recibidas, leídas de la Agencia Virtual) -->
+      <section class="view" id="v-facturassat">
+        <div id="sat-body"></div>
+      </section>
       <section class="view" id="v-plancompras">
         <div id="pc-body"></div>
       </section>
@@ -985,22 +990,23 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="js/marca-laml.js?v=20261229a"></script>
-<script src="js/app-1.js?v=20261229a"></script>
-<script src="js/app-2.js?v=20261229a"></script>
-<script src="js/app-3.js?v=20261229a"></script>
-<script src="js/app-4.js?v=20261229a"></script>
-<script src="js/app-5.js?v=20261229a"></script>
-<script src="js/app-6.js?v=20261229a"></script>
-<script src="js/app-7.js?v=20261229a"></script>
-<script src="js/app-8.js?v=20261229a"></script>
-<script src="js/app-9.js?v=20261229a"></script>
-<script src="js/app-10.js?v=20261229a"></script>
-<script src="js/app-11.js?v=20261229a"></script>
-<script src="js/app-12.js?v=20261229a"></script>
-<script src="js/app-13.js?v=20261229a"></script>
-<script src="js/app-14.js?v=20261229a"></script>
-<script src="js/menu.js?v=20261229a"></script>
-<script src="js/app-15.js?v=20261229a"></script>
+<script src="js/marca-laml.js?v=20261229b"></script>
+<script src="js/app-1.js?v=20261229b"></script>
+<script src="js/app-2.js?v=20261229b"></script>
+<script src="js/app-3.js?v=20261229b"></script>
+<script src="js/app-4.js?v=20261229b"></script>
+<script src="js/app-5.js?v=20261229b"></script>
+<script src="js/app-6.js?v=20261229b"></script>
+<script src="js/app-7.js?v=20261229b"></script>
+<script src="js/app-8.js?v=20261229b"></script>
+<script src="js/app-9.js?v=20261229b"></script>
+<script src="js/app-10.js?v=20261229b"></script>
+<script src="js/app-11.js?v=20261229b"></script>
+<script src="js/app-12.js?v=20261229b"></script>
+<script src="js/app-13.js?v=20261229b"></script>
+<script src="js/app-14.js?v=20261229b"></script>
+<script src="js/menu.js?v=20261229b"></script>
+<script src="js/app-15.js?v=20261229b"></script>
+<script src="js/app-16.js?v=20261229b"></script>
 </body>
 </html>
