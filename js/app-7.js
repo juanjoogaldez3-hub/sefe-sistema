@@ -1008,12 +1008,13 @@ const MODULOS_PERMISOS=[
   {key:'rep_cprov',lbl:'Compras por proveedor',grp:'Reportes · Compras y bancos'},
   {key:'rep_cprod',lbl:'Compras por producto',grp:'Reportes · Compras y bancos'},
   {key:'rep_pagosprov',lbl:'Pagos a proveedores',grp:'Reportes · Compras y bancos'},
+  {key:'rep_gastos',lbl:'Gastos y pólizas (incluye sueldos y préstamos)',grp:'Reportes · Compras y bancos'},
   {key:'rep_banco',lbl:'Movimientos de banco',grp:'Reportes · Compras y bancos'},
 ];
 const ROLES_EDIT=['gerencia','ventas','bodega','contabilidad','auditoria','facturador','piloto'];
 
 // Mapa de tipos de reporte a su clave de permiso
-const REP_TIPOS=['resumen','costos','vendedor','producto','cliprod','prodcli','climes','climescomp','prodmescomp','comision','seguimiento','dircli','factem','cardex','invactual','invcosto','invmov','canalvend','cprov','cprod','pagosprov','cxc','estcta','factabo','banco','recibos','pagos','retenciones'];
+const REP_TIPOS=['resumen','costos','vendedor','producto','cliprod','prodcli','climes','climescomp','prodmescomp','comision','seguimiento','dircli','factem','cardex','invactual','invcosto','invmov','canalvend','cprov','cprod','pagosprov','gastos','cxc','estcta','factabo','banco','recibos','pagos','retenciones'];
 
 // ¿El rol actual puede ver este reporte?
 function puedeVerReporte(tipo){
@@ -1021,6 +1022,7 @@ function puedeVerReporte(tipo){
   if(!r)return true;
   if(r.views==='ALL')return true;
   const tieneAlgunRepPerm=REP_TIPOS.some(t=>r.views.includes('rep_'+t));
+  if(tipo==='gastos')return r.views.includes('rep_gastos'); // trae sueldos por persona: solo con permiso expreso
   if(!tieneAlgunRepPerm)return true; // sin config = ve todos (como antes)
   return r.views.includes('rep_'+tipo);
 }
