@@ -23,6 +23,7 @@ const ok = (t, c, e) => { n++; if (!c) fallos++; console.log((c ? '  ✓ ' : '  
     const j = (x, status = 200) => r.fulfill({ status, headers: cab, contentType: 'application/json', body: JSON.stringify(x) });
     if (ruta === '/api/sat/estado') return j({ automatica: true, empresas: ['SEFE', 'LAML'].map(empresa => ({ empresa, conectada: false, ...estado[empresa] })) });
     if (ruta === '/api/sat/conectar' && d.clave === 'mala') { estado.SEFE = { estado: 'rechazada', mensaje: 'La SAT no aceptó el ingreso: <b>x</b>' }; return j({ ok: false, tipo: 'rechazada', error: estado.SEFE.mensaje }); }
+    if (ruta === '/api/sat/detalle') return j(d.id === 2 ? { ok: true, detalle: { items: [{ linea: 1, cantidad: 2, unidad: 'CJ', descripcion: 'Papel <i>x</i>', precio: 750.25, descuento: 0, total: 1500.5 }] } } : { ok: false, tipo: 'detalle', error: 'La SAT no entregó <b>el detalle</b>' });
     if (/conectar|importar/.test(ruta)) { estado.SEFE = { conectada: true, estado: 'conectada', usuario: '•••678', ultimoOk: '2026-12-29T03:00:00Z' }; return j({ ok: true, total: 2, desde: '2026-11-29', hasta: '2026-12-29' }); }
     return j({ error: 'no' }, 404);
   });
@@ -59,6 +60,10 @@ const ok = (t, c, e) => { n++; if (!c) fallos++; console.log((c ? '  ✓ ' : '  
   await p.click('tr:has-text("4179E18C") >> text=Ver'); await p.waitForSelector('#ov.show');
   const det = await p.innerText('#m-body');
   ok('ver factura: datos, IVA y otros impuestos', /Factura/.test(det) && /14:35/.test(det) && /Q ?160\.77/.test(det) && /petróleo/.test(det) && !/Tabaco/.test(det) && /Sucursal Sur/.test(det) && /Vigente/.test(det), det);
+  await p.click('#sat-traer'); await p.waitForFunction(() => !document.getElementById('sat-traer'));
+  const pr = await p.innerText('#sat-productos');
+  ok('traer detalle: muestra lo que cobró el proveedor', /Papel <i>x<\/i>/.test(pr) && /2 CJ × Q ?750\.25/.test(pr) && /Q ?1,500\.50/.test(pr) && pedidos.some(x => x.ruta === '/api/sat/detalle' && x.d.id === 2), pr);
+  if (FOTO) await (await p.$('#m-body')).screenshot({ path: FOTO.replace('.png', '-det.png') });
   ok('ver factura: la compara con la compra y sus productos', /Monto distinto/.test(det) && /3 × Servilleta <u>x<\/u>/.test(det) && /Mi <b>Empresa<\/b>/.test(det), det);
   ok('ver factura: enlace oficial de la SAT con monto exacto', await p.evaluate(() => { const u = new URL(document.querySelector('#m-body a[target=_blank]').href); return u.host === 'felpub.c.sat.gob.gt' && u.searchParams.get('monto') === '1500.50' && u.searchParams.get('receptor') === '555' && u.searchParams.get('emisor') === '99'; }));
   ok('ver factura: es solo lectura', await p.evaluate(() => getComputedStyle(document.getElementById('m-save')).display === 'none' && !window._esc.length));
@@ -77,6 +82,8 @@ const ok = (t, c, e) => { n++; if (!c) fallos++; console.log((c ? '  ✓ ' : '  
   ok('crear compra: llena proveedor y fecha, sin guardar nada', await p.inputValue('#co-prov') === '41' && await p.inputValue('#co-fecha') === '2026-12-15' && await p.evaluate(() => compras.length === 3));
   await p.evaluate(() => go('facturassat')); await p.waitForSelector('#sat-tabla table');
   await p.evaluate(() => { _satGrupos['77'] = 'gasto'; _satCats['77'] = 'seguros'; window._esc.length = 0; satVer(5); });
+  await p.click('#sat-traer'); await p.waitForFunction(() => /no entregó/.test(document.getElementById('sat-traer-msg').textContent));
+  ok('si la SAT no lo entrega: lo dice y deja reintentar', await p.evaluate(() => /<b>el detalle/.test(document.getElementById('sat-traer-msg').textContent) && !document.getElementById('sat-traer').disabled));
   await p.waitForSelector('#m-body select'); await p.selectOption('#m-body select', 'gasto:oficina'); await p.waitForTimeout(200); await p.evaluate(() => closeMod());
   ok('una sola factura: cambia esa y no el proveedor', await p.evaluate(() => { const e = window._esc; return e.length === 1 && e[0][1] === 'sat_facturas' && JSON.stringify(e[0][2]) === '{"grupo":"gasto","categoria":"oficina"}' && _satFila(5).categoria === 'oficina' && _satFila(3).grupo !== 'gasto'; }));
   await p.click('button:has-text("Gastos (")');

@@ -175,8 +175,12 @@ no existe no rompe nada) y encender la función con el SQL después.
   `20261229180000_sat_lectura_automatica.sql`): la base crea un pase de un solo
   uso en `sat_turnos` y llama a `/api/sat/automatica`. No insiste si la SAT pidió
   captcha o rechazó la clave. A mano, en cualquier momento: "Importar de SAT".
-- **Falta**: conectar SEFE y LAML (Juanjo consigue los accesos), revisar el
-  cruce con facturas reales y el detalle de productos (viene solo en el XML).
+- **Detalle de productos**: botón "Traer detalle" en cada factura →
+  `/api/sat/detalle` baja el XML de esa sola factura y lo guarda en
+  `sat_facturas.detalle` (`{items:[…]}`); la segunda vez sale de la base. Si la
+  SAT no lo entrega, espera 10 minutos y la conexión sigue activa.
+- **Falta**: conectar LAML y llenar las compras desde el detalle (reconocer el
+  producto por SKU o nombre del proveedor).
 
 ## Pendientes conocidos
 
