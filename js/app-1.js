@@ -1209,7 +1209,8 @@ function _tarjetasMovil(){
       // Grillas de verdad (con inputs de texto/número/select) → se dejan con
       // scroll. Las que solo tienen un checkbox por fila (Recordatorios,
       // Despachos) SÍ se vuelven tarjetas.
-      if(!ths.length||tb.querySelector('tbody select,tbody textarea,tbody input:not([type="checkbox"])')){tb.classList.remove('cards');return;}
+      // Con .cards-fijas también (una lista por fila que sí cabe en la tarjeta: Facturas SAT).
+      if(!ths.length||!tb.classList.contains('cards-fijas')&&tb.querySelector('tbody select,tbody textarea,tbody input:not([type="checkbox"])')){tb.classList.remove('cards');return;}
       tb.querySelectorAll('tbody tr').forEach(tr=>{
         Array.prototype.forEach.call(tr.children,(td,i)=>{
           if(td.hasAttribute('colspan'))return;
