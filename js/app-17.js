@@ -142,7 +142,7 @@ function _satDetalle(x){
 function _satAcciones(x){
   if(soloLectura())return '';
   const b=(t,fn,cls)=>`<button class="btn ${cls||'btn-ghost'} btn-sm" onclick="${fn}">${t}</button>`, id=Number(x.f.id), s=x.sugerida;
-  if(x.estado==='falta')return (s&&!s.facturada&&!s.especial&&s.estadoRecepcion==='recibida'?b('Registrar en CMP-'+padn(s.id),`satRegistrar(${id},${Number(s.id)})`,'btn-primary'):s?'':b('Crear compra',`satCrearCompra(${id})`,'btn-primary'))+' '+b('Vincular',`satVincular(${id})`);
+  if(x.estado==='falta')return (s&&!s.facturada&&!s.especial&&s.estadoRecepcion==='recibida'?b('Registrar en CMP-'+padn(s.id),`satRegistrar(${id},${Number(s.id)})`,'btn-primary'):s||!tienePermiso('nuevacompra')?'':b('Crear compra',`satCrearCompra(${id})`,'btn-primary'))+' '+b('Vincular',`satVincular(${id})`);
   if(x.f.compra_id!=null||x.estado==='monto')return b('Vincular',`satVincular(${id})`);
   return '';
 }

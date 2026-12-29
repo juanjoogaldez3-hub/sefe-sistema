@@ -93,6 +93,7 @@ const ok = (t, c, e) => { n++; if (!c) fallos++; console.log((c ? '  ✓ ' : '  
   ok('ya no está el recuadro de prueba', !/Hacer una prueba|Probar el ingreso/.test(await txt()));
   if (FOTO) { await p.waitForTimeout(4600); await p.screenshot({ path: FOTO }); }
   await p.evaluate(() => { currentRole = 'contabilidad'; renderFacturasSAT(); });
+  ok('contabilidad no ve "Crear compra" (su rol no la tiene) pero sí Vincular', await p.evaluate(() => { satTab('todas'); const x = document.getElementById('sat-tabla').textContent; return !/Crear compra/.test(x) && /Vincular/.test(x); }));
   ok('contabilidad no puede poner contraseñas', !/Hacer una prueba|Conectar SAT|Cambiar contraseña|Desconectar/.test(await txt()));
   ok('ventas no entra al módulo', await p.evaluate(() => { currentRole = 'ventas'; return !tienePermiso('facturassat'); }));
   ok('sin errores de JavaScript', !errs.filter(e => !/supabase is not defined/.test(e)).length, errs);
