@@ -443,6 +443,15 @@ function renderRepFilters(){
       ${sel('rf-met-rec','Método de pago',metOpts,repFiltros.metodoRec||'','metodoRec')}
     </div>`;
   }
+  else if(repType==='gastos'){
+    const ctaOpts=deEmpresa(typeof cuentasBanco!=='undefined'?cuentasBanco:[]).map(c=>({v:String(c.id),l:c.nombre}));
+    const usadas=new Set(deEmpresa(movimientosBanco).filter(m=>m.poliza&&!m.anulado).map(m=>m.categoria||'otro'));
+    const catOpts=[...usadas].map(k=>({v:k,l:CAT_MOV_LBL[k]||k})).sort((a,b)=>a.l.localeCompare(b.l,'es'));
+    html=`<div class="rep-filter-bar">
+      ${sel('rf-cat-gas','Categoría',catOpts,repFiltros.categoria,'categoria')}
+      ${sel('rf-cta-gas','Cuenta',ctaOpts,repFiltros.cuentaBanco,'cuentaBanco')}
+    </div>`;
+  }
   else if(repType==='banco'){
     const ctaOpts=deEmpresa(typeof cuentasBanco!=='undefined'?cuentasBanco:[]).map(c=>({v:String(c.id),l:c.nombre}));
     const catOpts=(typeof CAT_MOV_LBL!=='undefined'?Object.keys(CAT_MOV_LBL):[]).map(k=>({v:k,l:CAT_MOV_LBL[k]}));
