@@ -175,8 +175,8 @@ function openFacturaProv(id){
       // Antes el contado no generaba ni movimiento ni póliza.
       if(tipoPago==='contado'&&cuentaContado&&typeof registrarMovimientoBanco==='function'){
         registrarMovimientoBanco({cuentaId:cuentaContado,tipo:'salida',monto:c.total,
-          concepto:a.metodo==='Contado'?('Pago contado · '+c.proveedorNombre+(c.docProv&&c.docProv!=='—'?(' · '+c.docProv):'')):('Pago a '+c.proveedorNombre+' · '+(a.noRecibo||'')),
-          categoria:'proveedor',origen:'pago_proveedor',origenId:c.id,referencia:(a.metodo==='Contado'?c.docProv:a.referencia)||null,
+          concepto:'Pago contado · '+c.proveedorNombre+(c.docProv&&c.docProv!=='—'?(' · '+c.docProv):''),
+          categoria:'proveedor',origen:'pago_proveedor',origenId:c.id,referencia:c.docProv||null,
           fecha:fechaF.slice(0,10),beneficiario:c.proveedorNombre});
       }
       closeMod();renderCompras();
