@@ -7,7 +7,7 @@
 --
 -- QUÉ ES: todo lo que necesita la base de un cliente nuevo, en
 -- una sola pegada. Tablas, seguridad (RLS capa 1 y 2), índices y
--- secuencias. Reemplaza correr las 56 migraciones una por una.
+-- secuencias. Reemplaza correr las 57 migraciones una por una.
 --
 -- CÓMO SE USA (una sola vez, en la base NUEVA y VACÍA del cliente):
 --   1. Crear el proyecto en Supabase (queda vacío).
@@ -16,7 +16,7 @@
 --   4. Al final deben verse las tablas creadas, sin errores.
 --
 -- Es idempotente: si se corre de más, no rompe nada.
--- Incluye 56 migraciones, en este orden:
+-- Incluye 57 migraciones, en este orden:
 --   01. 20260101000000_baseline_esquema.sql
 --   02. 20260805000000_base_historico.sql
 --   03. 20260812024415_realtime.sql
@@ -73,6 +73,7 @@
 --   54. 20261211170000_cobros_ruta_quitar_no_procesado.sql
 --   55. 20261229120000_facturas_sat.sql
 --   56. 20261229180000_sat_lectura_automatica.sql
+--   57. 20261229190000_sat_solo_roles_autorizados.sql
 -- ============================================================
 
 
@@ -4260,4 +4261,37 @@ end $$;
 
 -- VERIFICACIÓN:
 --   select jobname, schedule, active from cron.job where jobname = 'sefe_sat_lectura';
+
+
+-- ╔══════════════════════════════════════════════════════════╗
+-- ║  20261229190000_sat_solo_roles_autorizados.sql           ║
+-- ╚══════════════════════════════════════════════════════════╝
+
+-- ============================================================
+-- SEFE · Facturas SAT: solo los roles autorizados
+-- ============================================================
+-- Antes cualquier usuario activo podía leer sat_facturas y sat_proveedores
+-- desde la base, aunque el menú no le mostrara el módulo. Ahora solo admin,
+-- gerencia, contabilidad y cobros: los mismos que acepta el backend
+-- (PUEDEN_VER en sat-rutas.js). Si cambia uno, cambiar el otro.
+-- No cambia datos ni otras tablas. Seguro de correr de más.
+-- ============================================================
+create or replace function public.sefe_ve_sat()
+returns boolean language sql stable security definer set search_path to 'public' as $$
+  select coalesce(public.sefe_rol() in ('admin','gerencia','contabilidad','cobros'), false)
+$$;
+revoke all on function public.sefe_ve_sat() from public, anon;
+grant execute on function public.sefe_ve_sat() to authenticated, service_role;
+
+alter policy sefe_leer on public.sat_facturas using ((select public.sefe_ve_sat()));
+alter policy sefe_editar on public.sat_facturas
+  using ((select public.sefe_ve_sat()) and (select public.sefe_puede_escribir()))
+  with check ((select public.sefe_ve_sat()) and (select public.sefe_puede_escribir()));
+
+alter policy sefe_leer on public.sat_proveedores using ((select public.sefe_ve_sat()));
+alter policy sefe_crear on public.sat_proveedores
+  with check ((select public.sefe_ve_sat()) and (select public.sefe_puede_escribir()));
+alter policy sefe_editar on public.sat_proveedores
+  using ((select public.sefe_ve_sat()) and (select public.sefe_puede_escribir()))
+  with check ((select public.sefe_ve_sat()) and (select public.sefe_puede_escribir()));
 

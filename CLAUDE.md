@@ -157,6 +157,9 @@ no existe no rompe nada) y encender la función con el SQL después.
 - La contraseña la escribe Juanjo en la pantalla; se guarda cifrada en
   `sat_conexion`, que a propósito no tiene políticas RLS (solo el backend).
   Si cambia `SUPABASE_SERVICE_KEY` en Render, hay que volver a conectar.
+- **Quién lo ve**: solo admin, gerencia, contabilidad y cobros, en el backend
+  (`PUEDEN_VER`) y en la base (`sefe_ve_sat()`); el menú va por los permisos del
+  rol (hoy: admin y contabilidad). La contraseña, solo admin.
 - `compras.doc_prov` = `serie-numero` de `sat_facturas`.
 - **Ingreso comprobado con la SAT real** (29-12-2026, con otra empresa): 37
   facturas, sin captcha. La SAT lo pide solo al pasar un límite de consultas
