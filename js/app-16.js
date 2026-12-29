@@ -63,7 +63,7 @@ function _satTarjeta(c){
     <div class="panel-body" style="font-size:13px;line-height:1.6">
       ${c.usuario?`<div>Usuario SAT: <b>${escHtml(c.usuario)}</b></div>`:''}
       <div style="color:var(--muted)">Última lectura buena: ${_satHora(c.ultimoOk)}</div>
-      ${_satAuto&&bien?'<div style="color:var(--muted)">Se lee sola de lunes a viernes a las 7:00, 12:00 y 16:00.</div>':''}
+      ${_satAuto&&bien?'<div style="color:var(--muted)">Se lee sola de lunes a viernes a las 7:00, 12:00 y 15:00.</div>':''}
       ${c.mensaje?`<div style="color:var(--danger);margin-top:6px">${escHtml(c.mensaje)}</div>`:''}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
         ${c.conectada&&!detenida&&!soloLectura()?`<button class="btn btn-primary btn-sm" ${_satOcupado?'disabled':''} onclick="satImportar('${c.empresa}')">Importar de SAT</button>`:''}
