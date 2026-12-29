@@ -7,7 +7,7 @@
 // La contraseña va directo al backend (FEL_BACKEND_URL), que la guarda
 // cifrada. El navegador no la conserva ni la puede volver a leer.
 // =====================================================================
-let _satPrueba=null, _satEstado=null, _satFacturas=null, _satBusca='', _satError='', _satOcupado='', _satAuto=false;
+let _satEstado=null, _satFacturas=null, _satBusca='', _satError='', _satOcupado='', _satAuto=false;
 
 function _satEmp(){ return (typeof empresaActiva!=='undefined'&&empresaActiva)||'SEFE'; }
 
@@ -78,7 +78,6 @@ function _satPintar(){
   const tarjetas=_satEstado?_satEstado.map(_satTarjeta).join(''):(_satError?'':'<div class="empty">Consultando el servidor… puede tardar un minuto si estaba dormido.</div>');
   box.innerHTML=`${_satError?`<div class="note" style="border:1px solid var(--danger);color:var(--danger)"><span>${escHtml(_satError)} <a href="javascript:renderFacturasSAT()">Reintentar</a></span></div>`:''}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-bottom:16px">${tarjetas}</div>
-    ${currentRole==='admin'?_satPruebaHTML():''}
     <div class="panel"><div class="panel-head"><h3>Facturas recibidas · ${escHtml(_satEmp())}${_satFacturas?' ('+_satFacturas.filas.length+')':''}</h3>
       <button class="btn btn-ghost btn-sm" onclick="satExcel()">Excel</button></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 16px 0">
@@ -120,44 +119,6 @@ function satConectar(empresa){
   $('#m-save').textContent='Conectar y probar';
 }
 window.satConectar=satConectar;
-// Prueba suelta: entrar con un usuario que no es de SEFE ni de LAML para saber
-// si la SAT deja. El servidor no guarda ni la clave ni las facturas.
-function _satPruebaHTML(){
-  const p=_satPrueba, ocupada=_satOcupado==='PRUEBA';
-  return `<div class="panel"><div class="panel-body" style="font-size:13px;line-height:1.6">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
-      <div><b>Probar el ingreso con otro usuario</b><div style="color:var(--muted)">Solo comprueba si la SAT deja entrar. No guarda la contraseña ni las facturas.</div></div>
-      <button class="btn btn-ghost btn-sm" ${_satOcupado?'disabled':''} onclick="satProbar()">${ocupada?'Probando…':'Hacer una prueba'}</button></div>
-    ${p?`<div style="margin-top:12px;color:${p.ok?'var(--ok)':'var(--danger)'}">${p.ok?`✓ Funciona: la SAT dejó entrar y se leyeron <b>${Number(p.total)||0}</b> facturas del ${fdate(p.desde)} al ${fdate(p.hasta)}.`:`${p.entro?'La SAT aceptó la contraseña, pero falta un ajuste. ':''}${escHtml(p.error)}`}</div>
-      ${p.detalle?`<div style="margin-top:8px"><label>Detalle para Claude (sin contraseña ni facturas)</label><textarea id="sat-detalle" readonly rows="4" style="width:100%;font-size:11px;font-family:monospace">${escHtml(JSON.stringify(p.detalle))}</textarea>
-      <button class="btn btn-ghost btn-sm" style="margin-top:6px" onclick="satCopiarDetalle()">Copiar detalle</button></div>`:''}`:''}
-  </div></div>`;
-}
-function satProbar(){
-  if(currentRole!=='admin'||_satOcupado)return;
-  openMod('Probar el ingreso a la SAT',`
-    <p style="font-size:12.5px;color:var(--muted);line-height:1.5;margin-bottom:14px">Usá un usuario tuyo o que tengás autorización para usar. SEFE entra una vez, cuenta las facturas recibidas de los últimos 30 días y sale. <b>No guarda nada.</b></p>
-    <div style="margin-bottom:12px"><label>Usuario (NIT sin guion)</label><input id="sat-usuario" autocomplete="off" maxlength="14"></div>
-    <div><label>Contraseña de la Agencia Virtual</label><input id="sat-clave" type="password" autocomplete="new-password" maxlength="50"></div>`,
-    async()=>{
-      const u=$('#sat-usuario'), c=$('#sat-clave');
-      const usuario=(u.value||'').trim(), clave=c.value||'';
-      if(!usuario||!clave){ toast('Faltan datos','Escribí el usuario y la contraseña de la SAT',true); return; }
-      u.value=''; c.value=''; closeMod();
-      _satPrueba=null; _satOcupado='PRUEBA'; _satPintar();
-      try{ _satPrueba=await _satPedir('probar',{usuario,clave}); }
-      catch(e){ _satPrueba={ok:false,error:e.message}; }
-      finally{ _satOcupado=''; _satPintar(); }
-    });
-  $('#m-save').textContent='Probar';
-}
-window.satProbar=satProbar;
-async function satCopiarDetalle(){
-  const t=document.getElementById('sat-detalle'); if(!t)return;
-  try{ await navigator.clipboard.writeText(t.value); toast('✓ Detalle copiado','Pegalo en el chat con Claude'); }
-  catch(e){ t.focus(); t.select(); toast('Copialo a mano','El texto ya quedó seleccionado',true); }
-}
-window.satCopiarDetalle=satCopiarDetalle;
 function satImportar(empresa){ if(!soloLectura())_satCorrer(empresa,'importar',{empresa}); }
 window.satImportar=satImportar;
 function satDesconectar(empresa){
