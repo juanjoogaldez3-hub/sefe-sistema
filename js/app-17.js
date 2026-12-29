@@ -161,7 +161,7 @@ function _satTablaHTML(){
   return cab+`<table class="cards cards-fijas"><thead><tr><th>Fecha</th><th>Proveedor y factura</th><th>Grupo</th><th style="text-align:right">Total</th><th>Estado</th></tr></thead><tbody>
     ${ver.map(x=>{const f=x.f,e=SAT_ESTADOS[x.estado],acc=_satAcciones(x);return `<tr>
       <td data-label="Fecha" style="white-space:nowrap">${fdate(f.fecha)}</td>
-      <td data-label="Proveedor" style="white-space:normal"><div><b>${escHtml(f.nombre_emisor||'—')}</b><div style="font-size:11px;color:var(--muted)">NIT ${escHtml(f.nit_emisor||'—')} · <span style="white-space:nowrap">${escHtml(x.doc)}</span></div></div></td>
+      <td data-label="Proveedor" style="white-space:normal"><div><a href="javascript:satVer(${Number(f.id)})" title="Ver la factura" style="color:inherit;font-weight:700">${escHtml(f.nombre_emisor||'—')}</a><div style="font-size:11px;color:var(--muted)">NIT ${escHtml(f.nit_emisor||'—')} · <span style="white-space:nowrap">${escHtml(x.doc)}</span> · <a href="javascript:satVer(${Number(f.id)})" style="color:var(--info,#2B5C8A)">Ver</a></div></div></td>
       <td data-label="Grupo"><select ${bloqueo} aria-label="Grupo del proveedor" onchange="satGrupo(${Number(f.id)},this.value)" style="font-size:12px;padding:5px 8px;width:auto;max-width:150px">${x.grupo?'':'<option value="">Elegir…</option>'}${Object.keys(SAT_GRUPOS).map(g=>`<option value="${g}"${x.grupo===g?' selected':''}>${SAT_GRUPOS[g]}</option>`).join('')}</select></td>
       <td data-label="Total" class="num" style="text-align:right;font-weight:600;white-space:nowrap">${_satMonto(f)}</td>
       <td data-label="Estado" style="white-space:normal"><div><b style="color:${e[1]}">${e[0]}</b><div style="font-size:11.5px;color:var(--muted);line-height:1.45">${_satDetalle(x)}</div>${acc?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px">${acc}</div>`:''}</div></td></tr>`;}).join('')}
@@ -172,6 +172,45 @@ function satTab(t){ _satTab=t; _satRefrescar(); }
 function satRango(k,v){ if(k==='desde')_satDesde=v; else _satHasta=v; _satRefrescar(); }
 window.satTab=satTab; window.satRango=satRango;
 function _satFila(id){ return _satDatos().filas.find(x=>x.f.id===id); }
+
+// Detalle de una factura: todo lo que mandó la SAT (columna `crudo`) y, al lado,
+// la compra de SEFE. La lista de la SAT no trae los productos: esos están en el
+// documento, que se abre en el verificador público de la SAT.
+const SAT_TIPOS={FACT:'Factura',FCAM:'Factura cambiaria',FPEQ:'Factura de pequeño contribuyente',FCAP:'Factura cambiaria de pequeño contribuyente',FESP:'Factura especial',NABN:'Nota de abono',NCRE:'Nota de crédito',NDEB:'Nota de débito',RECI:'Recibo',RDON:'Recibo por donación'};
+const SAT_IMPUESTOS={impuestoPetroleo:'Impuesto al petróleo',impuestoTurismoHospedaje:'Turismo (hospedaje)',impuestoTurismoPasaje:'Turismo (pasajes)',impuestoTrimbrePrensa:'Timbre de prensa',impuestoBomberos:'Bomberos',impuestoTasaMunicipal:'Tasa municipal',impuestoBebidaAlcoholica:'Bebidas alcohólicas',impuestoTabaco:'Tabaco',impuestoCemento:'Cemento',impuestoBebidaNoAlcoholica:'Bebidas no alcohólicas',impuestoTarifaPortuaria:'Tarifa portuaria'};
+function _satUrlOficial(f){
+  if(!f.uuid||!f.nit_emisor||!f.nit_receptor||f.total==null)return '';
+  return 'https://felpub.c.sat.gob.gt/verificador-web/publico/vistas/verificacionDte.jsf?'+new URLSearchParams({tipo:'autorizacion',numero:f.uuid,emisor:f.nit_emisor,receptor:f.nit_receptor,monto:Number(f.total).toFixed(2)});
+}
+async function satVer(id){
+  const x=_satFila(id); if(!x)return;
+  const {data,error}=await sb.from('sat_facturas').select('id,uuid,nit_receptor,leida,crudo').eq('id',id).limit(1);
+  const d=(data||[]).find(z=>z.id===id);
+  if(error||!d){ toast('No se pudo abrir la factura',escHtml(error?error.message:'No tenés permiso para verla'),true); return; }
+  const f={...x.f,...d}, c=f.crudo||{}, e=SAT_ESTADOS[x.estado], num=v=>parseFloat(String(v==null?'':v).replace(/,/g,''))||0;
+  const m=v=>_satMonto({total:v,moneda:f.moneda}), hora=(String(c.fechaEmision||'').match(/T(\d{2}:\d{2})/)||[])[1];
+  const fila=(l,v)=>v?`<div style="display:flex;gap:12px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px"><span style="flex:0 0 128px;color:var(--muted)">${l}</span><span style="flex:1;min-width:0;overflow-wrap:anywhere">${v}</span></div>`:'';
+  const t=v=>escHtml(String(v==null?'':v).trim()), iva=num(c.totalIva);
+  const imp=Object.entries(SAT_IMPUESTOS).filter(([k])=>num(c[k])>0).map(([k,l])=>fila(l,m(num(c[k])))).join('');
+  const comp=x.compras.map(o=>`<div style="margin-top:8px;font-size:12.5px"><b>${_satCompraLink(o)}</b> · ${fdate(o.fecha)} · ${money(o.total)}
+    ${(o.items||[]).length?`<ul style="margin:5px 0 0;padding-left:18px;color:var(--muted);line-height:1.5">${o.items.map(i=>`<li>${Number(i.cantidad)||0} × ${escHtml(i.nombre||i.nombreProveedor||'')}</li>`).join('')}</ul>`:''}</div>`).join('');
+  const url=_satUrlOficial(f), sec=s=>`<h4 style="margin:16px 0 4px;font-size:13px">${s}</h4>`;
+  openMod('Factura '+x.doc,`
+    <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap">
+      <div style="min-width:0;flex:1 1 200px"><b style="font-size:15px">${t(f.nombre_emisor)||'—'}</b><div style="font-size:12px;color:var(--muted)">NIT ${t(f.nit_emisor)||'—'}</div></div>
+      <div style="text-align:right"><b style="font-size:19px;white-space:nowrap">${_satMonto(f)}</b><div style="font-size:12px;font-weight:600;color:${f.anulada?'var(--danger)':'var(--ok)'}">${f.anulada?'Anulada en la SAT':'Vigente en la SAT'}</div></div></div>
+    ${sec('Datos de la factura')}
+    ${fila('Tipo',t(SAT_TIPOS[f.tipo_dte]||f.tipo_dte))}${fila('Emisión',fdate(f.fecha)+(hora?' · '+hora:''))}${f.anulada&&c.fechaAnulacion?fila('Anulación',fdate(String(c.fechaAnulacion).slice(0,10))):''}
+    ${fila('Serie y número',t(x.doc))}${fila('Autorización',t(f.uuid))}${fila('Establecimiento',t(c.nombreEstablecimiento))}
+    ${fila('A nombre de',t([c.nombreReceptor,f.nit_receptor&&'NIT '+f.nit_receptor].filter(Boolean).join(' · ')))}${fila('Certificador',t(c.nombreCertificador))}
+    ${sec('Montos')}
+    ${fila('IVA',iva?m(iva):'')}${imp}${fila('Total','<b>'+_satMonto(f)+'</b>')}
+    ${sec('En SEFE')}
+    <div style="font-size:12.5px;line-height:1.5"><b style="color:${e[1]}">${e[0]}</b><div style="color:var(--muted)">${_satDetalle(x)}</div></div>${comp}
+    <p style="font-size:12px;color:var(--muted);line-height:1.5;margin:14px 0 0">La lista de la SAT no trae los productos.${url?` <a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer" style="color:var(--info,#2B5C8A);font-weight:600">Abrir en la página de la SAT</a>`:''}</p>`,null);
+  $('#m-save').style.display='none';
+}
+window.satVer=satVer;
 
 // El grupo se guarda por proveedor: vale para sus facturas de antes y de después.
 async function satGrupo(id,grupo){
