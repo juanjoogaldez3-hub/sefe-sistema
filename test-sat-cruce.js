@@ -47,6 +47,10 @@ ok('no sugiere una compra de otro proveedor', !uno(F(), [C({ facturada: false, p
 f = F({ compra_id: 5000 }); ok('vínculo a mano', uno(f, [C({ id: 5000, docProv: 'OTRO', facturada: false })]).estado === 'cuadra');
 ok('vínculo a una compra anulada no cuenta', uno(F({ compra_id: 5001 }), [C({ id: 5001, anulado: true })]).estado === 'clasificar');
 const M = o => ({ id: ++id, tipo: 'salida', monto: 100, fecha: '2026-12-14', origen: 'manual', categoria: 'servicios', concepto: 'TEL', ...o });
+ok('gasto: toma la categoría del proveedor', uno(F(), [], { grupos: { 99: 'gasto' }, cats: { 99: 'gasolina' } }).categoria === 'gasolina');
+r = uno(F({ grupo: 'gasto', categoria: 'oficina' }), [], { grupos: { 99: 'gasto' }, cats: { 99: 'gasolina' } });
+ok('la categoría de la factura manda sobre la del proveedor', r.categoria === 'oficina' && r.estado === 'gasto', r);
+ok('mercadería no lleva categoría', uno(F(), [], { grupos: { 99: 'mercaderia' }, cats: { 99: 'gasolina' } }).categoria === null);
 const g = { grupos: { 99: 'gasto' } };
 ok('gasto: encuentra un posible pago', uno(F(), [], { ...g, movs: [M()] }).pago);
 ok('gasto: ignora planilla, préstamos, anulados y otros montos', !uno(F(), [], { ...g, movs: [M({ categoria: 'planilla' }), M({ categoria: 'pago_prestamo' }), M({ anulado: true }), M({ monto: 100.5 }), M({ fecha: '2026-10-01' })] }).pago);

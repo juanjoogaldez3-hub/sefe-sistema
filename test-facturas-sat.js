@@ -67,8 +67,8 @@ const ok = (t, c, e) => { n++; if (!c) fallos++; console.log((c ? '  ✓ ' : '  
   await p.click('text=Registrar en CMP-');
   ok('registrar: abre la factura de la compra con número y fecha de la SAT', await p.inputValue('#fp-doc') === 'AAAAAAA3-333' && await p.inputValue('#fp-fecha') === '2026-12-17');
   await p.evaluate(() => closeMod());
-  await p.selectOption('tr:has-text("Seguros") select', 'gasto'); await p.waitForTimeout(200);
-  ok('clasificar guarda el grupo del proveedor y lo saca de pendientes', /Por revisar \(3\)/.test(await txt()) && /Gastos \(1\)/.test(await txt()) && await p.evaluate(() => { const e = window._esc[0]; return e[1] === 'sat_proveedores' && e[2].nit === '77' && e[2].grupo === 'gasto' && e[2].empresa === 'SEFE'; }), await txt());
+  await p.selectOption('tr:has-text("AAAAAAA4") select', 'gasto:seguros'); await p.waitForTimeout(200);
+  ok('clasificar guarda el grupo del proveedor y lo saca de pendientes', /Por revisar \(3\)/.test(await txt()) && /Gastos \(1\)/.test(await txt()) && await p.evaluate(() => { const e = window._esc[0]; return e[1] === 'sat_proveedores' && e[2].nit === '77' && e[2].grupo === 'gasto' && e[2].categoria === 'seguros' && e[2].empresa === 'SEFE'; }), await txt());
   await p.click('tr:has-text("AAAAAAA5") button:has-text("Vincular")');
   await p.selectOption('#sat-compra', '901'); await p.click('#m-save'); await p.waitForTimeout(200);
   ok('vincular solo cambia el vínculo de la factura', await p.evaluate(() => { const e = window._esc[1]; return e[1] === 'sat_facturas' && JSON.stringify(e[2]) === '{"compra_id":901}' && !compras.some(c => c.docProv === 'AAAAAAA5-555'); }));
@@ -76,6 +76,16 @@ const ok = (t, c, e) => { n++; if (!c) fallos++; console.log((c ? '  ✓ ' : '  
   await p.click('tr:has-text("AAAAAAA5") button:has-text("Crear compra")');
   ok('crear compra: llena proveedor y fecha, sin guardar nada', await p.inputValue('#co-prov') === '41' && await p.inputValue('#co-fecha') === '2026-12-15' && await p.evaluate(() => compras.length === 3));
   await p.evaluate(() => go('facturassat')); await p.waitForSelector('#sat-tabla table');
+  await p.evaluate(() => { _satGrupos['77'] = 'gasto'; _satCats['77'] = 'seguros'; window._esc.length = 0; satVer(5); });
+  await p.waitForSelector('#m-body select'); await p.selectOption('#m-body select', 'gasto:oficina'); await p.waitForTimeout(200); await p.evaluate(() => closeMod());
+  ok('una sola factura: cambia esa y no el proveedor', await p.evaluate(() => { const e = window._esc; return e.length === 1 && e[0][1] === 'sat_facturas' && JSON.stringify(e[0][2]) === '{"grupo":"gasto","categoria":"oficina"}' && _satFila(5).categoria === 'oficina' && _satFila(3).grupo !== 'gasto'; }));
+  await p.click('button:has-text("Gastos (")');
+  ok('gastos: resumen por categoría con su total', /Seguros · 1\s*Q ?50\.00/.test(await txt()) && /Insumos de oficina · 1\s*Q ?900\.00/.test(await txt()) && /Total en gastos: Q ?950\.00/.test(await txt()), await txt());
+  if (FOTO) { await p.waitForTimeout(4600); await (await p.$('#sat-tabla')).screenshot({ path: FOTO.replace('.png', '-gastos.png') }); }
+  await p.click('button:has-text("Seguros · 1")');
+  ok('tocar una categoría filtra la tabla y el Excel', await p.evaluate(() => { const x = _satFilasExcel(); return x.length === 1 && x[0]['Categoría'] === 'Seguros' && document.querySelectorAll('#sat-tabla tbody tr').length === 1; }));
+  await p.evaluate(async () => { satCat('seguros'); await satSoloEsta(5, ''); satTab('revisar'); });
+  ok('igual que el proveedor: la factura vuelve a seguirlo', await p.evaluate(() => _satFila(5).f.grupo === null && _satFila(5).estado === 'falta'));
   ok('Excel: filas con el estado y sin HTML', await p.evaluate(() => { const x = _satFilasExcel()[0]; return x.IVA === 10.5 && x.Estado === 'Monto distinto' && !/<a|&lt;/.test(x.Detalle); }));
   await p.click('button:has-text("Todas (")');
   const cabe = () => p.evaluate(() => { const t = document.querySelector('#sat-tabla table').getBoundingClientRect(), c = document.getElementById('sat-tabla').getBoundingClientRect(); return t.right <= c.right + 1 && document.documentElement.scrollWidth <= innerWidth + 1; });
