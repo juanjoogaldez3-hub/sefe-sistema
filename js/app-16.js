@@ -1,9 +1,8 @@
 // =====================================================================
 //  FACTURAS SAT — facturas recibidas, leídas de la Agencia Virtual
 // =====================================================================
-// Primera etapa: conectar cada empresa con su usuario de la SAT, probar el
-// ingreso y ver las facturas recibidas. El cruce con compras y gastos viene
-// después, cuando el ingreso esté comprobado.
+// Aquí: conectar cada empresa con su usuario de la SAT, probar el ingreso e
+// importar. El cruce con compras y gastos (y la tabla) está en app-17.js.
 //
 // La contraseña va directo al backend (FEL_BACKEND_URL), que la guarda
 // cifrada. El navegador no la conserva ni la puede volver a leer.
@@ -31,14 +30,17 @@ async function _satPedir(ruta,datos){
 async function _satCargar(){
   const emp=_satEmp();
   _satError='';
-  const [est,fac]=await Promise.all([
+  const [est,fac,gru]=await Promise.all([
     _satPedir('estado').catch(e=>{_satError=e.message;return null;}),
-    sb.from('sat_facturas').select('id,uuid,serie,numero,fecha,nit_emisor,nombre_emisor,moneda,total,anulada').eq('empresa',emp).order('fecha',{ascending:false}).order('id',{ascending:false}).limit(1000),
+    sb.from('sat_facturas').select('id,uuid,serie,numero,fecha,nit_emisor,nombre_emisor,moneda,total,anulada,tipo_dte,grupo,compra_id,iva:crudo->>totalIva').eq('empresa',emp).order('fecha',{ascending:false}).order('id',{ascending:false}).limit(1000),
+    sb.from('sat_proveedores').select('nit,grupo').eq('empresa',emp).limit(1000),
   ]);
   if(emp!==_satEmp())return;               // cambiaron de empresa mientras cargaba
   if(est)_satEstado=est.empresas;
   if(fac.error)_satError=_satError||('No se pudieron leer las facturas: '+fac.error.message);
-  _satFacturas={emp,filas:fac.data||[]};
+  if(gru.error)_satError=_satError||('No se pudieron leer los grupos de proveedores: '+gru.error.message);
+  _satGrupos=Object.fromEntries((gru.data||[]).map(g=>[g.nit,g.grupo]));
+  _satFacturas={emp,filas:(fac.data||[]).map(f=>({...f,total:f.total==null?null:Number(f.total)}))};
   _satPintar();
 }
 
@@ -70,24 +72,6 @@ function _satTarjeta(c){
     </div></div>`;
 }
 
-function _satFilas(){
-  const t=_satBusca.trim().toLowerCase();
-  const fs=(_satFacturas&&_satFacturas.filas)||[];
-  return t?fs.filter(f=>[f.nombre_emisor,f.nit_emisor,f.serie+'-'+f.numero,f.total,f.fecha].join(' ').toLowerCase().includes(t)):fs;
-}
-function _satTablaHTML(){
-  if(!_satFacturas)return '<div class="empty">Cargando…</div>';
-  const fs=_satFilas();
-  if(!fs.length)return `<div class="empty">${_satBusca?'Ninguna factura coincide con la búsqueda.':'Todavía no hay facturas leídas de '+escHtml(_satEmp())+'.'}</div>`;
-  return `<table class="cards"><thead><tr><th>Fecha</th><th>Proveedor</th><th>NIT</th><th>Factura</th><th style="text-align:right">Total</th></tr></thead><tbody>
-    ${fs.map(f=>`<tr${f.anulada?' style="background:#FDF3F2"':''}>
-      <td data-label="Fecha">${fdate(f.fecha)}</td>
-      <td data-label="Proveedor" style="font-weight:600">${escHtml(f.nombre_emisor||'—')}${f.anulada?' <span style="color:var(--danger);font-size:11px">ANULADA</span>':''}</td>
-      <td data-label="NIT">${escHtml(f.nit_emisor||'—')}</td>
-      <td data-label="Factura">${escHtml((f.serie||'')+'-'+(f.numero||''))}</td>
-      <td data-label="Total" class="num" style="text-align:right;font-weight:600">${f.total==null?'—':(f.moneda&&f.moneda!=='GTQ'?escHtml(f.moneda)+' '+Number(f.total).toFixed(2):money(Number(f.total)))}</td></tr>`).join('')}
-  </tbody></table>`;
-}
 function _satPintar(){
   const box=document.getElementById('sat-body'); if(!box)return;
   const tarjetas=_satEstado?_satEstado.map(_satTarjeta).join(''):(_satError?'':'<div class="empty">Consultando el servidor… puede tardar un minuto si estaba dormido.</div>');
@@ -95,7 +79,11 @@ function _satPintar(){
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-bottom:16px">${tarjetas}</div>
     ${currentRole==='admin'?_satPruebaHTML():''}
     <div class="panel"><div class="panel-head"><h3>Facturas recibidas · ${escHtml(_satEmp())}${_satFacturas?' ('+_satFacturas.filas.length+')':''}</h3>
-      <input id="sat-busca" placeholder="Buscar proveedor, NIT, número o monto" value="${escHtml(_satBusca)}" oninput="satBuscar(this.value)" style="max-width:300px"></div>
+      <button class="btn btn-ghost btn-sm" onclick="satExcel()">Excel</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 16px 0">
+        <input id="sat-busca" placeholder="Buscar proveedor, NIT, número o monto" value="${escHtml(_satBusca)}" oninput="satBuscar(this.value)" style="flex:1 1 220px;max-width:320px">
+        <label style="display:flex;gap:6px;align-items:center;margin:0;font-size:12px">Desde <input type="date" value="${_satDesde}" onchange="satRango('desde',this.value)" style="width:auto"></label>
+        <label style="display:flex;gap:6px;align-items:center;margin:0;font-size:12px">Hasta <input type="date" value="${_satHasta}" onchange="satRango('hasta',this.value)" style="width:auto"></label></div>
       <div class="panel-body" id="sat-tabla">${_satTablaHTML()}</div></div>`;
 }
 function satBuscar(v){ _satBusca=v; const t=document.getElementById('sat-tabla'); if(t)t.innerHTML=_satTablaHTML(); }

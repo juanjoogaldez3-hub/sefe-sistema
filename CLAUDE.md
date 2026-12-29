@@ -158,9 +158,16 @@ no existe no rompe nada) y encender la función con el SQL después.
   `sat_conexion`, que a propósito no tiene políticas RLS (solo el backend).
   Si cambia `SUPABASE_SERVICE_KEY` en Render, hay que volver a conectar.
 - `compras.doc_prov` = `serie-numero` de `sat_facturas`.
-- **Falta**: comprobar el ingreso real, cruce con compras y gastos
-  (`sat_proveedores.grupo`: mercaderia/gasto/ajena), borradores para las que
-  falten (Juanjo confirma) y la descarga de cada noche.
+- **Ingreso comprobado con la SAT real** (29-12-2026, con otra empresa): 37
+  facturas, sin captcha. La SAT lo pide solo al pasar un límite de consultas
+  (responde 400/403): por eso, pocas lecturas al día.
+- **Cruce**: `js/app-17.js` (`satCruzar()`, función pura; reglas en
+  `test-sat-cruce.js`). Solo guarda el grupo del proveedor y el vínculo con la
+  compra; compras y pagos se registran en sus pantallas de siempre. En los
+  gastos, el pago de banco es una sugerencia por monto y fecha, no se guarda.
+- **Falta**: conectar SEFE y LAML (Juanjo consigue los accesos), revisar el
+  cruce con facturas reales, el detalle de productos (viene solo en el XML) y
+  la descarga de cada noche.
 
 ## Pendientes conocidos
 

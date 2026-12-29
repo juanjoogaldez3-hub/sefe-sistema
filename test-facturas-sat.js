@@ -31,11 +31,20 @@ const ok = (t, c, e) => { n++; if (!c) fallos++; console.log((c ? '  ✓ ' : '  
   await p.waitForTimeout(10000);
   await p.evaluate(() => {
     window._aud = []; logAudit = (a, d) => window._aud.push(a + ' ' + d);
+    const fac = (id, serie, numero, fecha, nit_emisor, nombre_emisor, total, o) => ({ id, serie, numero, fecha, nit_emisor, nombre_emisor, moneda: 'GTQ', total, anulada: false, tipo_dte: 'FACT', iva: '10.5', grupo: null, compra_id: null, ...o });
     const filas = [
-      { id: 2, uuid: 'B', serie: '4179E18C', numero: '547636729', fecha: '2026-12-20', nit_emisor: '99', nombre_emisor: 'Papelera <i>Uno</i>', moneda: 'GTQ', total: 1500.5, anulada: false },
-      { id: 1, uuid: 'A', serie: '997F4BF8', numero: '2516666008', fecha: '2026-12-18', nit_emisor: '88', nombre_emisor: 'Gasolinera Dos', moneda: 'GTQ', total: 300, anulada: true }];
-    const q = { select: () => q, eq: (k, v) => { q.e = v; return q; }, order: () => q, limit: () => q, then: a => Promise.resolve({ data: q.e === 'SEFE' ? filas : [] }).then(a) };
-    sb.from = () => q;
+      fac(2, '4179E18C', '547636729', '2026-12-20', '99', 'Papelera <i>Uno</i>', 1500.5),
+      fac(1, '997F4BF8', '2516666008', '2026-12-18', '88', 'Gasolinera Dos', 300, { anulada: true }),
+      fac(3, 'AAAAAAA3', '333', '2026-12-17', '99', 'Papelera <i>Uno</i>', 200),
+      fac(4, 'AAAAAAA4', '444', '2026-12-16', '77', 'Seguros "Tres"', 50),
+      fac(5, 'AAAAAAA5', '555', '2026-12-15', '99', 'Papelera <i>Uno</i>', 900)];
+    window._esc = [];
+    const c = (id, o) => ({ id, proveedorId: 41, proveedorNombre: 'Papelera <i>Uno</i>', items: [], total: 0, fecha: '2026-12-17T18:00:00Z', estadoRecepcion: 'recibida', facturada: true, docProv: '', abonos: [], empresa: 'SEFE', ...o });
+    proveedores = [{ id: 41, nombre: 'Papelera', diasCredito: 30, empresa: 'SEFE' }]; movimientosBanco = []; cuentasBanco = [];
+    compras = [c(901, { total: 1400.5, docProv: '4179e18c-547636729' }), c(902, { total: 200, facturada: false }), c(903, { total: 7, docProv: 'CCCCCCCC-1', empresa: 'LAML' })];
+    sb.from = tabla => { const q = { select: () => q, eq: (k, v) => { q[k] = v; return q; }, order: () => q, limit: () => q,
+      upsert: (d, o) => { window._esc.push(['upsert', tabla, d, o]); return q; }, update: d => { window._esc.push(['update', tabla, d]); return q; },
+      then: a => Promise.resolve({ data: tabla === 'sat_facturas' && (q.empresa === 'SEFE' || q.id) ? filas : [] }).then(a) }; return q; };
     sb.auth.getSession = async () => ({ data: { session: { access_token: 'tok' } } });
     currentRole = 'admin'; currentUser = 'Prueba'; empresaActiva = 'SEFE';
     document.querySelectorAll('.login,#login,#login-screen').forEach(x => { x.style.display = 'none'; });
@@ -44,8 +53,30 @@ const ok = (t, c, e) => { n++; if (!c) fallos++; console.log((c ? '  ✓ ' : '  
   });
   await p.waitForSelector('#sat-tabla table');
   const txt = () => p.innerText('#sat-body');
-  ok('muestra las 2 empresas y las facturas', /SEFE/.test(await txt()) && /LAML/.test(await txt()) && /4179E18C-547636729/.test(await txt()) && /ANULADA/.test(await txt()));
+  ok('muestra las 2 empresas y las facturas', /SEFE/.test(await txt()) && /LAML/.test(await txt()) && /4179E18C-547636729/.test(await txt()));
   ok('el nombre del proveedor no se interpreta como HTML', /Papelera <i>Uno<\/i>/.test(await txt()));
+  ok('por revisar: monto distinto, falta y sin clasificar', /Por revisar \(4\)/.test(await txt()) && /Monto distinto/.test(await txt()) && /−Q ?100\.00/.test(await txt()) && /Falta registrar/.test(await txt()) && /Sin clasificar/.test(await txt()), await txt());
+  await p.click('text=Registrar en CMP-');
+  ok('registrar: abre la factura de la compra con número y fecha de la SAT', await p.inputValue('#fp-doc') === 'AAAAAAA3-333' && await p.inputValue('#fp-fecha') === '2026-12-17');
+  await p.evaluate(() => closeMod());
+  await p.selectOption('tr:has-text("Seguros") select', 'gasto'); await p.waitForTimeout(200);
+  ok('clasificar guarda el grupo del proveedor y lo saca de pendientes', /Por revisar \(3\)/.test(await txt()) && /Gastos \(1\)/.test(await txt()) && await p.evaluate(() => { const e = window._esc[0]; return e[1] === 'sat_proveedores' && e[2].nit === '77' && e[2].grupo === 'gasto' && e[2].empresa === 'SEFE'; }), await txt());
+  await p.click('tr:has-text("AAAAAAA5") button:has-text("Vincular")');
+  await p.selectOption('#sat-compra', '901'); await p.click('#m-save'); await p.waitForTimeout(200);
+  ok('vincular solo cambia el vínculo de la factura', await p.evaluate(() => { const e = window._esc[1]; return e[1] === 'sat_facturas' && JSON.stringify(e[2]) === '{"compra_id":901}' && !compras.some(c => c.docProv === 'AAAAAAA5-555'); }));
+  await p.evaluate(() => { _satFacturas.filas.find(f => f.id === 5).compra_id = null; _satRefrescar(); });
+  await p.click('tr:has-text("AAAAAAA5") button:has-text("Crear compra")');
+  ok('crear compra: llena proveedor y fecha, sin guardar nada', await p.inputValue('#co-prov') === '41' && await p.inputValue('#co-fecha') === '2026-12-15' && await p.evaluate(() => compras.length === 3));
+  await p.evaluate(() => go('facturassat')); await p.waitForSelector('#sat-tabla table');
+  ok('Excel: filas con el estado y sin HTML', await p.evaluate(() => { const x = _satFilasExcel()[0]; return x.IVA === 10.5 && x.Estado === 'Monto distinto' && !/<a|&lt;/.test(x.Detalle); }));
+  await p.click('button:has-text("Todas (")');
+  const cabe = () => p.evaluate(() => { const t = document.querySelector('#sat-tabla table').getBoundingClientRect(), c = document.getElementById('sat-tabla').getBoundingClientRect(); return t.right <= c.right + 1 && document.documentElement.scrollWidth <= innerWidth + 1; });
+  ok('la tabla cabe en la compu', await cabe());
+  if (FOTO) { await p.waitForTimeout(4600); await p.screenshot({ path: FOTO.replace('.png', '-cruce.png'), fullPage: true }); }
+  await p.setViewportSize({ width: 390, height: 800 }); await p.waitForTimeout(400);
+  ok('en el celular sale como tarjetas y cabe', await cabe() && await p.evaluate(() => { const t = document.querySelector('#sat-tabla table'); return t.classList.contains('cards') && t.scrollWidth <= t.clientWidth + 1; }));
+  if (FOTO) await (await p.$('#sat-tabla')).screenshot({ path: FOTO.replace('.png', '-cel.png') });
+  await p.setViewportSize({ width: 1280, height: 800 }); await p.waitForTimeout(400);
   await p.fill('#sat-busca', 'gasol');
   ok('el buscador filtra', !/Papelera/.test(await txt()) && /Gasolinera/.test(await txt()));
   await p.fill('#sat-busca', '');
@@ -56,7 +87,7 @@ const ok = (t, c, e) => { n++; if (!c) fallos++; console.log((c ? '  ✓ ' : '  
   await conectar('buena');
   ok('conecta y lo muestra', /Conectada/.test(await txt()) && /•••678/.test(await txt()), await txt());
   ok('manda la sesión y la empresa', pedidos.some(x => x.ruta.endsWith('/conectar') && x.d.empresa === 'SEFE' && x.auth === 'Bearer tok'));
-  ok('la auditoría no lleva la clave', await p.evaluate(() => window._aud.length === 1 && !/buena|1234567/.test(window._aud[0])));
+  ok('la auditoría no lleva la clave', await p.evaluate(() => window._aud.some(x => /^SAT conectada/.test(x)) && !window._aud.some(x => /buena|1234567/.test(x))));
   await p.click('#sat-body button:has-text("Importar de SAT")'); await p.waitForTimeout(500);
   ok('importar llama al servidor', pedidos.some(x => x.ruta.endsWith('/importar') && x.d.empresa === 'SEFE'));
   await p.click('text=Hacer una prueba'); await p.fill('#sat-usuario', '7654321'); await p.fill('#sat-clave', 'ajena'); await p.click('#m-save'); await p.waitForTimeout(500);
