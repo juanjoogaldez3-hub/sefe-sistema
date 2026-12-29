@@ -55,6 +55,15 @@ const ok = (t, c, e) => { n++; if (!c) fallos++; console.log((c ? '  ✓ ' : '  
   ok('muestra las 2 empresas y las facturas', /SEFE/.test(await txt()) && /LAML/.test(await txt()) && /4179E18C-547636729/.test(await txt()));
   ok('el nombre del proveedor no se interpreta como HTML', /Papelera <i>Uno<\/i>/.test(await txt()));
   ok('por revisar: monto distinto, falta y sin clasificar', /Por revisar \(4\)/.test(await txt()) && /Monto distinto/.test(await txt()) && /−Q ?100\.00/.test(await txt()) && /Falta registrar/.test(await txt()) && /Sin clasificar/.test(await txt()), await txt());
+  await p.evaluate(() => { const f = _satFacturas.filas.find(z => z.id === 2); f.uuid = '4179E18C-20A4-4C69-A000-000000000001'; f.nit_receptor = '555'; f.crudo = { fechaEmision: '2026-12-20T14:35:00', totalIva: '160.77', impuestoPetroleo: 12.5, impuestoTabaco: 0, nombreReceptor: 'Mi <b>Empresa</b>', nombreCertificador: 'Certi, S.A.', nombreEstablecimiento: 'Sucursal Sur' }; compras[0].items = [{ nombre: 'Servilleta <u>x</u>', cantidad: 3 }]; });
+  await p.click('tr:has-text("4179E18C") >> text=Ver'); await p.waitForSelector('#ov.show');
+  const det = await p.innerText('#m-body');
+  ok('ver factura: datos, IVA y otros impuestos', /Factura/.test(det) && /14:35/.test(det) && /Q ?160\.77/.test(det) && /petróleo/.test(det) && !/Tabaco/.test(det) && /Sucursal Sur/.test(det) && /Vigente/.test(det), det);
+  ok('ver factura: la compara con la compra y sus productos', /Monto distinto/.test(det) && /3 × Servilleta <u>x<\/u>/.test(det) && /Mi <b>Empresa<\/b>/.test(det), det);
+  ok('ver factura: enlace oficial de la SAT con monto exacto', await p.evaluate(() => { const u = new URL(document.querySelector('#m-body a[target=_blank]').href); return u.host === 'felpub.c.sat.gob.gt' && u.searchParams.get('monto') === '1500.50' && u.searchParams.get('receptor') === '555' && u.searchParams.get('emisor') === '99'; }));
+  ok('ver factura: es solo lectura', await p.evaluate(() => getComputedStyle(document.getElementById('m-save')).display === 'none' && !window._esc.length));
+  if (FOTO) { await p.waitForTimeout(500); await p.screenshot({ path: FOTO.replace('.png', '-ver.png') }); }
+  await p.evaluate(() => closeMod());
   await p.click('text=Registrar en CMP-');
   ok('registrar: abre la factura de la compra con número y fecha de la SAT', await p.inputValue('#fp-doc') === 'AAAAAAA3-333' && await p.inputValue('#fp-fecha') === '2026-12-17');
   await p.evaluate(() => closeMod());
