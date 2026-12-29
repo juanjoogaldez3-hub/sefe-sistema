@@ -531,7 +531,8 @@ function registrarMovimientoBanco({cuentaId,tipo,monto,concepto,categoria,origen
     if(beneficiario)mov.beneficiario=beneficiario;
   }
   movimientosBanco.push(mov);
-  if(typeof guardarMovimientoBanco==='function')guardarMovimientoBanco(mov);
+  // La promesa queda en el movimiento por si quien llama necesita esperar su id.
+  if(typeof guardarMovimientoBanco==='function')Object.defineProperty(mov,'_guardado',{value:guardarMovimientoBanco(mov),enumerable:false});
   // Abrir la póliza de cheque automáticamente para salidas
   if(tipo==='salida'&&mov.poliza){setTimeout(()=>{try{polizaChequePDF(mov,beneficiario)}catch(e){console.error('poliza',e)}},150);}
   return mov;
