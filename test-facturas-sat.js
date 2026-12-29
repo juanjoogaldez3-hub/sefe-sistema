@@ -21,7 +21,7 @@ const ok = (t, c, e) => { n++; if (!c) fallos++; console.log((c ? '  ✓ ' : '  
     if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cab });
     const d = q.postDataJSON && q.postData() ? q.postDataJSON() : null; pedidos.push({ ruta, d, auth: q.headers().authorization });
     const j = (x, status = 200) => r.fulfill({ status, headers: cab, contentType: 'application/json', body: JSON.stringify(x) });
-    if (ruta === '/api/sat/estado') return j({ empresas: ['SEFE', 'LAML'].map(empresa => ({ empresa, conectada: false, ...estado[empresa] })) });
+    if (ruta === '/api/sat/estado') return j({ automatica: true, empresas: ['SEFE', 'LAML'].map(empresa => ({ empresa, conectada: false, ...estado[empresa] })) });
     if (ruta === '/api/sat/conectar' && d.clave === 'mala') { estado.SEFE = { estado: 'rechazada', mensaje: 'La SAT no aceptó el ingreso: <b>x</b>' }; return j({ ok: false, tipo: 'rechazada', error: estado.SEFE.mensaje }); }
     if (ruta === '/api/sat/probar') return j({ ok: false, entro: true, tipo: 'cambio', error: 'No se encontró <b>la consulta</b>', detalle: { paso: 'menu', enlaces: ['</textarea><i>'] } });
     if (/conectar|importar/.test(ruta)) { estado.SEFE = { conectada: true, estado: 'conectada', usuario: '•••678', ultimoOk: '2026-12-29T03:00:00Z' }; return j({ ok: true, total: 2, desde: '2026-11-29', hasta: '2026-12-29' }); }
@@ -88,6 +88,7 @@ const ok = (t, c, e) => { n++; if (!c) fallos++; console.log((c ? '  ✓ ' : '  
   ok('conecta y lo muestra', /Conectada/.test(await txt()) && /•••678/.test(await txt()), await txt());
   ok('manda la sesión y la empresa', pedidos.some(x => x.ruta.endsWith('/conectar') && x.d.empresa === 'SEFE' && x.auth === 'Bearer tok'));
   ok('la auditoría no lleva la clave', await p.evaluate(() => window._aud.some(x => /^SAT conectada/.test(x)) && !window._aud.some(x => /buena|1234567/.test(x))));
+  ok('dice los horarios solo en la conectada', (await p.evaluate(() => (document.getElementById('sat-body').textContent.match(/Se lee sola/g) || []).length)) === 1);
   await p.click('#sat-body button:has-text("Importar de SAT")'); await p.waitForTimeout(500);
   ok('importar llama al servidor', pedidos.some(x => x.ruta.endsWith('/importar') && x.d.empresa === 'SEFE'));
   await p.click('text=Hacer una prueba'); await p.fill('#sat-usuario', '7654321'); await p.fill('#sat-clave', 'ajena'); await p.click('#m-save'); await p.waitForTimeout(500);

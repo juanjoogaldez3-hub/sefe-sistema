@@ -7,7 +7,7 @@
 // La contraseña va directo al backend (FEL_BACKEND_URL), que la guarda
 // cifrada. El navegador no la conserva ni la puede volver a leer.
 // =====================================================================
-let _satPrueba=null, _satEstado=null, _satFacturas=null, _satBusca='', _satError='', _satOcupado='';
+let _satPrueba=null, _satEstado=null, _satFacturas=null, _satBusca='', _satError='', _satOcupado='', _satAuto=false;
 
 function _satEmp(){ return (typeof empresaActiva!=='undefined'&&empresaActiva)||'SEFE'; }
 
@@ -36,7 +36,7 @@ async function _satCargar(){
     sb.from('sat_proveedores').select('nit,grupo').eq('empresa',emp).limit(1000),
   ]);
   if(emp!==_satEmp())return;               // cambiaron de empresa mientras cargaba
-  if(est)_satEstado=est.empresas;
+  if(est){_satEstado=est.empresas;_satAuto=!!est.automatica;}
   if(fac.error)_satError=_satError||('No se pudieron leer las facturas: '+fac.error.message);
   if(gru.error)_satError=_satError||('No se pudieron leer los grupos de proveedores: '+gru.error.message);
   _satGrupos=Object.fromEntries((gru.data||[]).map(g=>[g.nit,g.grupo]));
@@ -63,6 +63,7 @@ function _satTarjeta(c){
     <div class="panel-body" style="font-size:13px;line-height:1.6">
       ${c.usuario?`<div>Usuario SAT: <b>${escHtml(c.usuario)}</b></div>`:''}
       <div style="color:var(--muted)">Última lectura buena: ${_satHora(c.ultimoOk)}</div>
+      ${_satAuto&&bien?'<div style="color:var(--muted)">Se lee sola todos los días a las 6:00, 13:00 y 19:00.</div>':''}
       ${c.mensaje?`<div style="color:var(--danger);margin-top:6px">${escHtml(c.mensaje)}</div>`:''}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
         ${c.conectada&&!detenida&&!soloLectura()?`<button class="btn btn-primary btn-sm" ${_satOcupado?'disabled':''} onclick="satImportar('${c.empresa}')">Importar de SAT</button>`:''}

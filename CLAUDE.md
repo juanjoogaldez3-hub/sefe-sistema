@@ -166,9 +166,12 @@ no existe no rompe nada) y encender la función con el SQL después.
   compra; compras y pagos se registran en sus pantallas de siempre. En los
   gastos, el pago de banco es una sugerencia por monto y fecha, no se guarda.
   Los montos se comparan exactos, al centavo, sin margen de redondeo.
+- **Lectura automática** 6:00, 13:00 y 19:00 (`sefe_sat_lectura` en pg_cron,
+  `20261229180000_sat_lectura_automatica.sql`): la base crea un pase de un solo
+  uso en `sat_turnos` y llama a `/api/sat/automatica`. No insiste si la SAT pidió
+  captcha o rechazó la clave. A mano, en cualquier momento: "Importar de SAT".
 - **Falta**: conectar SEFE y LAML (Juanjo consigue los accesos), revisar el
-  cruce con facturas reales, el detalle de productos (viene solo en el XML) y
-  la descarga de cada noche.
+  cruce con facturas reales y el detalle de productos (viene solo en el XML).
 
 ## Pendientes conocidos
 
