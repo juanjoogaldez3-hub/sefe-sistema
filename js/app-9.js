@@ -1123,6 +1123,40 @@ function renderReportes(){
       <table><thead><tr><th>Producto</th><th>Código</th><th>Unidades compradas</th><th>Costo total</th></tr></thead><tbody>
       ${arr.length?arr.map(p=>`<tr><td style="font-weight:600">${p.nombre}</td><td class="num" style="color:var(--muted)">${p.codigo}</td><td class="num">${p.q}</td><td class="num" style="font-weight:600">${money(p.v)}</td></tr>`).join(''):'<tr><td colspan="4" class="empty">Sin compras</td></tr>'}</tbody></table></div>`;
   }
+  else if(repType==='pagosprov'){
+    // Como "Recibos", pero de lo que se le paga a los proveedores: una fila por
+    // pago, por FECHA DEL PAGO. Fuera: pagos anulados, compras anuladas y los
+    // "cierres por anulación" (no son dinero que salió).
+    const filas=[];
+    deEmpresa(compras).filter(c=>!c.anulado).forEach(c=>{
+      if(repFiltros.proveedor&&String(c.proveedorId)!==repFiltros.proveedor)return;
+      (c.abonos||[]).filter(a=>!a.anulado&&!a.esCierre).forEach(a=>{
+        if(repFiltros.metodoRec&&a.metodo!==repFiltros.metodoRec)return;
+        if(!enRango(a.fecha||a.registradoEl,r))return;
+        const cta=a.cuentaBancoId!=null&&(typeof cuentasBanco!=='undefined'?cuentasBanco:[]).find(x=>x.id===a.cuentaBancoId);
+        const con=String(a.noRecibo||'').trim();
+        filas.push({id:a._id||0,empresa:c.empresa||'SEFE',proveedor:c.proveedorNombre||'—',factura:c.docProv||'—',compra:'CMP-'+padn(c.id),concepto:con&&con!=='—'?con:'—',fecha:a.fecha||a.registradoEl,monto:Number(a.monto)||0,metodo:a.metodo||'—',cuenta:cta?cta.nombre:'—',referencia:a.referencia||'—',registradoPor:a.registradoPor||'—'});
+      });
+    });
+    filas.sort((a,b)=>String(b.fecha).slice(0,10).localeCompare(String(a.fecha).slice(0,10))||b.id-a.id);
+    const totalPP=filas.reduce((s,x)=>s+x.monto,0), nPP=filas.length+' pago'+(filas.length!==1?'s':'');
+    exportData=filas.map(x=>({Fecha:fdate(x.fecha),Empresa:nombreEmpresa(x.empresa),Proveedor:x.proveedor,Factura:x.factura,CMP:x.compra,Concepto:x.concepto,Monto:x.monto,'Método':x.metodo,Cuenta:x.cuenta,Referencia:x.referencia,'Registrado por':x.registradoPor}));
+    html+=`<div class="kpis stagger">${kpiHTML([
+      {ic:'i-warn',svg:'<path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',lbl:'Total pagado',val:money(totalPP),sub:nPP},
+      {ic:'i-blue',svg:'<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>',lbl:'Proveedores',val:new Set(filas.map(x=>x.proveedor)).size}])}</div>
+      <div class="panel"><div class="panel-head"><h3>Pagos a proveedores</h3><span style="font-size:12px;color:var(--muted)">${nPP}</span></div>
+      <table><thead><tr><th>Fecha</th><th>Proveedor</th><th>Empresa</th><th>Factura / compra</th><th>Monto</th><th>Método</th><th>Registrado por</th></tr></thead><tbody>
+      ${filas.length?filas.map(x=>`<tr>
+        <td style="color:var(--muted);white-space:nowrap">${fdate(x.fecha)}</td>
+        <td style="font-weight:600"><div>${escHtml(x.proveedor)}</div>${x.concepto!=='—'?`<div style="font-weight:400;font-size:11.5px;color:var(--muted)">${escHtml(x.concepto)}</div>`:''}</td>
+        <td style="font-size:12px;color:var(--muted)">${escHtml(nombreEmpresa(x.empresa))}</td>
+        <td style="font-size:12px"><div style="white-space:nowrap">${escHtml(x.factura)}</div><div style="font-weight:700;color:var(--green)">${x.compra}</div></td>
+        <td class="num" style="font-weight:700;white-space:nowrap">${money(x.monto)}</td>
+        <td><div>${escHtml(x.metodo)}</div><div style="font-size:11.5px;color:var(--muted)">${escHtml([x.cuenta,x.referencia].filter(v=>v!=='—').join(' · '))}</div></td>
+        <td style="font-size:12px;color:var(--muted)">${escHtml(x.registradoPor)}</td>
+      </tr>`).join(''):'<tr><td colspan="7" class="empty">Sin pagos en el período</td></tr>'}</tbody></table>
+      ${filas.length?`<div style="text-align:right;padding:13px 18px;font-family:var(--disp);font-size:15px;font-weight:600;border-top:1.5px solid var(--line-strong)">Total: ${money(totalPP)}</div>`:''}</div>`;
+  }
   else if(repType==='cxc'){
     const porCli={};
     deEmpresa(documentos).filter(d=>d.tipoDoc==='cambiaria'&&d.estado!=='anulada').forEach(d=>{

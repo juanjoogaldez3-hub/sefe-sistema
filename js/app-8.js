@@ -348,6 +348,14 @@ function renderRepFilters(){
     const provOpts=deEmpresa(proveedores).map(p=>({v:String(p.id),l:p.nombre}));
     html=`<div class="rep-filter-bar">${sel('rf-prov','Proveedor',provOpts,repFiltros.proveedor,'proveedor')}</div>`;
   }
+  else if(repType==='pagosprov'){
+    const provOpts=deEmpresa(proveedores).map(p=>({v:String(p.id),l:p.nombre}));
+    const metOpts=[...new Set(deEmpresa(compras).flatMap(c=>(c.abonos||[]).filter(a=>!a.anulado&&!a.esCierre).map(a=>a.metodo)).filter(Boolean))].sort().map(m=>({v:m,l:m}));
+    html=`<div class="rep-filter-bar">
+      ${sel('rf-prov-pp','Proveedor',provOpts,repFiltros.proveedor,'proveedor')}
+      ${sel('rf-met-pp','Método de pago',metOpts,repFiltros.metodoRec||'','metodoRec')}
+    </div>`;
+  }
   else if(repType==='cliprod'){
     const vendOpts=(typeof vendedoresEmp==='function'?vendedoresEmp():vendedores).map(v=>({v:v.nombre,l:v.nombre}));
     const cliOpts=deEmpresa(clientes).map(c=>({v:String(c.id),l:c.nombre}));
