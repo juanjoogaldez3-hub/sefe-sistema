@@ -23,6 +23,7 @@ const ok = (t, c, e) => { n++; if (!c) fallos++; console.log((c ? '  ✓ ' : '  
     const j = (x, status = 200) => r.fulfill({ status, headers: cab, contentType: 'application/json', body: JSON.stringify(x) });
     if (ruta === '/api/sat/estado') return j({ empresas: ['SEFE', 'LAML'].map(empresa => ({ empresa, conectada: false, ...estado[empresa] })) });
     if (ruta === '/api/sat/conectar' && d.clave === 'mala') { estado.SEFE = { estado: 'rechazada', mensaje: 'La SAT no aceptó el ingreso: <b>x</b>' }; return j({ ok: false, tipo: 'rechazada', error: estado.SEFE.mensaje }); }
+    if (ruta === '/api/sat/probar') return j({ ok: false, entro: true, tipo: 'cambio', error: 'No se encontró <b>la consulta</b>', detalle: { paso: 'menu', enlaces: ['</textarea><i>'] } });
     if (/conectar|importar/.test(ruta)) { estado.SEFE = { conectada: true, estado: 'conectada', usuario: '•••678', ultimoOk: '2026-12-29T03:00:00Z' }; return j({ ok: true, total: 2, desde: '2026-11-29', hasta: '2026-12-29' }); }
     return j({ error: 'no' }, 404);
   });
@@ -58,9 +59,12 @@ const ok = (t, c, e) => { n++; if (!c) fallos++; console.log((c ? '  ✓ ' : '  
   ok('la auditoría no lleva la clave', await p.evaluate(() => window._aud.length === 1 && !/buena|1234567/.test(window._aud[0])));
   await p.click('#sat-body button:has-text("Importar de SAT")'); await p.waitForTimeout(500);
   ok('importar llama al servidor', pedidos.some(x => x.ruta.endsWith('/importar') && x.d.empresa === 'SEFE'));
+  await p.click('text=Hacer una prueba'); await p.fill('#sat-usuario', '7654321'); await p.fill('#sat-clave', 'ajena'); await p.click('#m-save'); await p.waitForTimeout(500);
+  ok('la prueba dice que entró y da el detalle', /aceptó la contraseña/.test(await txt()) && /"paso":"menu"/.test(await p.inputValue('#sat-detalle')) && /<\/textarea>/.test(await p.inputValue('#sat-detalle')), await txt());
+  ok('la prueba no deja la clave ni va a la auditoría', await p.evaluate(() => document.getElementById('sat-clave').value === '' && !window._aud.some(x => /7654321|ajena/.test(x))));
   if (FOTO) { await p.waitForTimeout(4600); await p.screenshot({ path: FOTO }); }
   await p.evaluate(() => { currentRole = 'contabilidad'; renderFacturasSAT(); });
-  ok('contabilidad no puede poner contraseñas', !/Conectar SAT|Cambiar contraseña|Desconectar/.test(await txt()));
+  ok('contabilidad no puede poner contraseñas', !/Hacer una prueba|Conectar SAT|Cambiar contraseña|Desconectar/.test(await txt()));
   ok('ventas no entra al módulo', await p.evaluate(() => { currentRole = 'ventas'; return !tienePermiso('facturassat'); }));
   ok('sin errores de JavaScript', !errs.filter(e => !/supabase is not defined/.test(e)).length, errs);
   await b.close(); srv.close();
