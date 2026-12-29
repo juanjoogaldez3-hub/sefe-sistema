@@ -7,7 +7,7 @@
 --
 -- QUÉ ES: todo lo que necesita la base de un cliente nuevo, en
 -- una sola pegada. Tablas, seguridad (RLS capa 1 y 2), índices y
--- secuencias. Reemplaza correr las 59 migraciones una por una.
+-- secuencias. Reemplaza correr las 60 migraciones una por una.
 --
 -- CÓMO SE USA (una sola vez, en la base NUEVA y VACÍA del cliente):
 --   1. Crear el proyecto en Supabase (queda vacío).
@@ -16,7 +16,7 @@
 --   4. Al final deben verse las tablas creadas, sin errores.
 --
 -- Es idempotente: si se corre de más, no rompe nada.
--- Incluye 59 migraciones, en este orden:
+-- Incluye 60 migraciones, en este orden:
 --   01. 20260101000000_baseline_esquema.sql
 --   02. 20260805000000_base_historico.sql
 --   03. 20260812024415_realtime.sql
@@ -76,6 +76,7 @@
 --   57. 20261229190000_sat_solo_roles_autorizados.sql
 --   58. 20261229200000_sat_categorias_gasto.sql
 --   59. 20261229210000_sat_detalle_factura.sql
+--   60. 20261229220000_sat_pago_de_gastos.sql
 -- ============================================================
 
 
@@ -4319,4 +4320,16 @@ grant update (categoria) on public.sat_facturas to authenticated;
 -- detalle" en Facturas SAT). Lo escribe solo el backend (/api/sat/detalle);
 -- el navegador lo lee con las políticas que ya tiene la tabla.
 alter table public.sat_facturas add column if not exists detalle jsonb;
+
+
+-- ╔══════════════════════════════════════════════════════════╗
+-- ║  20261229220000_sat_pago_de_gastos.sql                   ║
+-- ╚══════════════════════════════════════════════════════════╝
+
+-- A qué salida de banco pertenece cada factura de gasto (Facturas SAT →
+-- Gastos → "Unir a un pago"). Varias facturas pueden ir al mismo pago: los
+-- parqueos y la gasolina se liquidan juntos. No cambia movimientos de banco.
+alter table public.sat_facturas add column if not exists mov_id bigint references public.movimientos_banco(id) on delete set null;
+create index if not exists sat_facturas_mov_idx on public.sat_facturas(mov_id) where mov_id is not null;
+grant update (mov_id) on public.sat_facturas to authenticated;
 

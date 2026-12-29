@@ -32,7 +32,7 @@ async function _satCargar(){
   _satError='';
   const [est,fac,gru]=await Promise.all([
     _satPedir('estado').catch(e=>{_satError=e.message;return null;}),
-    sb.from('sat_facturas').select('id,uuid,serie,numero,fecha,nit_emisor,nombre_emisor,moneda,total,anulada,tipo_dte,grupo,categoria,compra_id,iva:crudo->>totalIva').eq('empresa',emp).order('fecha',{ascending:false}).order('id',{ascending:false}).limit(1000),
+    sb.from('sat_facturas').select('id,uuid,serie,numero,fecha,nit_emisor,nombre_emisor,moneda,total,anulada,tipo_dte,grupo,categoria,compra_id,mov_id,iva:crudo->>totalIva').eq('empresa',emp).order('fecha',{ascending:false}).order('id',{ascending:false}).limit(1000),
     sb.from('sat_proveedores').select('nit,grupo,categoria').eq('empresa',emp).limit(1000),
   ]);
   if(emp!==_satEmp())return;               // cambiaron de empresa mientras cargaba

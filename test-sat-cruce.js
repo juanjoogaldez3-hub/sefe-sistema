@@ -56,6 +56,14 @@ ok('gasto: encuentra un posible pago', uno(F(), [], { ...g, movs: [M()] }).pago)
 ok('gasto: ignora planilla, préstamos, anulados y otros montos', !uno(F(), [], { ...g, movs: [M({ categoria: 'planilla' }), M({ categoria: 'pago_prestamo' }), M({ anulado: true }), M({ monto: 100.5 }), M({ fecha: '2026-10-01' })] }).pago);
 r = correr([F(), F()], [], { ...g, movs: [M()] }).filas;
 ok('gasto: un pago no se usa para dos facturas', r.filter(x => x.pago).length === 1, r);
+ok('gasto: sin pago, posible y pagado', uno(F(), [], g).pagoEstado === 'sin' && uno(F(), [], { ...g, movs: [M()] }).pagoEstado === 'posible');
+const mv = M({ monto: 326, usd: false });
+r = correr([F({ mov_id: mv.id }), F({ mov_id: mv.id, total: 40 }), F()], [], { ...g, movs: [mv, M()] }).filas;
+ok('varias facturas pueden ir al mismo pago, aunque el monto sea otro', r[0].pagoEstado === 'pagado' && r[1].pago.id === mv.id && r[2].pagoEstado === 'posible', r);
+const mj = M(); r = correr([F(), F({ mov_id: mj.id })], [], { ...g, movs: [mj] }).filas;
+ok('un pago ya unido no se sugiere para otra', r[0].pagoEstado === 'sin' && r[1].pagoEstado === 'pagado', r);
+ok('unida a un pago anulado: vuelve a quedar sin pago', uno(F({ mov_id: 77001 }), [], { ...g, movs: [M({ id: 77001, anulado: true })] }).pagoEstado === 'sin');
+ok('un pago en dólares no se sugiere', uno(F(), [], { ...g, movs: [M({ usd: true })] }).pagoEstado === 'sin');
 ok('nota de crédito no cuenta como compra faltante', uno(F({ tipo_dte: 'NCRE' }), [], { grupos: { 99: 'mercaderia' } }).estado === 'nota');
 f = F({ moneda: 'USD' }); r = uno(f, [C({ docProv: doc(f), total: 780 })]);
 ok('en dólares no se comparan los montos', r.estado === 'monto' && r.diferencia === null, r);
