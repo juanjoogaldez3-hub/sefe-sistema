@@ -11,6 +11,10 @@
 // un centavo de diferencia ya es "Monto distinto". Sin margen de redondeo.
 const _satCent=n=>Math.round((Number(n)||0)*100);
 const SAT_GRUPOS={mercaderia:'Mercadería',gasto:'Gasto',ajena:'No es del negocio'};
+// Qué clase de gasto es. Se guarda la clave (columna `categoria`); para agregar
+// una, basta con sumarla aquí.
+const SAT_CATEGORIAS={gasolina:'Gasolina',celulares:'Celulares e internet',oficina:'Insumos de oficina',servicios:'Luz, agua y servicios',vehiculos:'Renta de vehículos',alquiler:'Alquiler',seguros:'Seguros',profesionales:'Contabilidad y servicios profesionales',medicos:'Gastos médicos',mantenimiento:'Mantenimiento y herramientas',comida:'Comida y atenciones',parqueos:'Parqueos',fletes:'Fletes',publicidad:'Publicidad',otros:'Otros gastos'};
+const _satCatLbl=k=>k?(SAT_CATEGORIAS[k]||k):'Sin categoría';
 const SAT_ESTADOS={
   anulada_viva:['Anulada en la SAT','var(--danger)','La SAT la tiene anulada, pero en SEFE la compra sigue vigente'],
   monto:['Monto distinto','var(--warn)',''],
@@ -23,7 +27,7 @@ const SAT_ESTADOS={
   anulada:['Anulada','var(--muted)','No está registrada en SEFE: no hay nada que hacer'],
 };
 const SAT_REVISAR=['anulada_viva','monto','falta','clasificar'];
-let _satTab='revisar', _satDesde='', _satHasta='', _satGrupos={};
+let _satTab='revisar', _satDesde='', _satHasta='', _satGrupos={}, _satCats={}, _satCat='';
 
 // "4179e18c - 547636729" → "4179E18C-547636729"
 function _satClave(d){
@@ -39,7 +43,7 @@ function _satNombre(s){
 }
 const _satDia=f=>{ const t=Date.parse(String(f||'').slice(0,10)+'T12:00:00Z'); return isNaN(t)?null:Math.round(t/86400000); };
 
-function satCruzar({facturas,compras,movs,grupos,provs}){
+function satCruzar({facturas,compras,movs,grupos,cats,provs}){
   const vivas=(compras||[]).filter(c=>!c.anulado);
   const porDoc={};
   vivas.filter(c=>c.facturada).forEach(c=>{ const k=_satClave(c.docProv); if(k&&k!=='—')(porDoc[k]=porDoc[k]||[]).push(c); });
@@ -77,6 +81,7 @@ function satCruzar({facturas,compras,movs,grupos,provs}){
     const f=x.f, key=_satProvKey(f), otraMoneda=!!(f.moneda&&f.moneda!=='GTQ');
     const elegido=f.grupo||(grupos||{})[key]||null;
     x.grupo=elegido||(provDe[key]!=null?'mercaderia':null);
+    x.categoria=x.grupo==='gasto'?((f.grupo?f.categoria:(cats||{})[key])||null):null;
     x.proveedorId=provDe[key]!=null?provDe[key]:provPorNombre(f);
     x.totalSefe=x.compras.length?suma(x.compras):null;
     if(f.anulada){ x.estado=x.compras.length?'anulada_viva':'anulada'; return; }
@@ -117,7 +122,7 @@ window.satCruzar=satCruzar;
 
 function _satDatos(){
   const emp=_satEmp(), deEmp=a=>(a||[]).filter(x=>(x.empresa||'SEFE')===emp);
-  return satCruzar({facturas:(_satFacturas&&_satFacturas.filas)||[],compras:deEmp(compras),movs:deEmp(movimientosBanco),grupos:_satGrupos,provs:deEmp(proveedores)});
+  return satCruzar({facturas:(_satFacturas&&_satFacturas.filas)||[],compras:deEmp(compras),movs:deEmp(movimientosBanco),grupos:_satGrupos,cats:_satCats,provs:deEmp(proveedores)});
 }
 function _satEnRango(fecha){ const d=String(fecha||'').slice(0,10); return (!_satDesde||d>=_satDesde)&&(!_satHasta||d<=_satHasta); }
 function _satVista(){
@@ -146,23 +151,44 @@ function _satAcciones(x){
   if(x.f.compra_id!=null||x.estado==='monto')return b('Vincular',`satVincular(${id})`);
   return '';
 }
+// Opciones del selector: mercadería, cada clase de gasto, o ajena.
+function _satOpciones(x){
+  const v=x.grupo==='gasto'?'gasto:'+(x.categoria||''):x.grupo||'', o=(k,l)=>`<option value="${escHtml(k)}"${k===v?' selected':''}>${escHtml(l)}</option>`;
+  const cats=Object.keys(SAT_CATEGORIAS); if(x.categoria&&!cats.includes(x.categoria))cats.push(x.categoria);
+  return (v?'':'<option value="">Elegir…</option>')+o('mercaderia',SAT_GRUPOS.mercaderia)+`<optgroup label="Gastos">${v==='gasto:'?o('gasto:','Gasto sin categoría'):''}${cats.map(k=>o('gasto:'+k,_satCatLbl(k))).join('')}</optgroup>`+o('ajena',SAT_GRUPOS.ajena);
+}
+function _satElegido(v){
+  const [grupo,cat]=String(v||'').split(':');
+  return !SAT_GRUPOS[grupo]||(cat&&!SAT_CATEGORIAS[cat])?null:{grupo,categoria:grupo==='gasto'?cat||null:null,lbl:grupo==='gasto'?_satCatLbl(cat):SAT_GRUPOS[grupo]};
+}
+// Lo que se ve (y se exporta) en la pestaña: en Gastos aplica la categoría elegida.
+function _satFilasTab(v){ return _satTab==='gastos'&&_satCat?v.gastos.filter(x=>(x.categoria||'-')===_satCat):v[_satTab]; }
+function satCat(k){ _satCat=_satCat===k?'':k; _satRefrescar(); }
+window.satCat=satCat;
+function _satResumenGastos(gastos){
+  const g={}; gastos.forEach(x=>{ const o=g[x.categoria||'-']||(g[x.categoria||'-']={n:0,t:0}); o.n++; if(!x.f.moneda||x.f.moneda==='GTQ')o.t+=_satCent(x.f.total); });
+  if(_satCat&&!g[_satCat])g[_satCat]={n:0,t:0};
+  const total=Object.values(g).reduce((s,o)=>s+o.t,0);
+  return `<div style="display:flex;flex-wrap:wrap;gap:8px;margin:0 0 6px">${Object.entries(g).sort((a,b)=>b[1].t-a[1].t).map(([k,o])=>`<button onclick="satCat('${escHtml(k)}')" aria-pressed="${_satCat===k}" style="text-align:left;cursor:pointer;font:inherit;color:inherit;border:1px solid ${_satCat===k?'var(--green)':'var(--line-strong)'};background:${_satCat===k?'var(--green-soft,#EDF3DD)':'transparent'};border-radius:10px;padding:8px 12px"><span style="display:block;font-size:11.5px;color:var(--muted)">${escHtml(k==='-'?'Sin categoría':_satCatLbl(k))} · ${o.n}</span><b style="font-size:14px">${money(o.t/100)}</b></button>`).join('')}</div>
+    <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Total en gastos: <b>${money(total/100)}</b>. Tocá una categoría para ver solo esas facturas.</p>`;
+}
 function _satTablaHTML(){
   if(!_satFacturas)return '<div class="empty">Cargando…</div>';
   if(!_satFacturas.filas.length)return `<div class="empty">Todavía no hay facturas leídas de ${escHtml(_satEmp())}.</div>`;
   const v=_satVista(), tabs=[['revisar','Por revisar'],['cuadran','Cuadran'],['gastos','Gastos'],['otras','Otras'],['sinsat','No están en la SAT'],['todas','Todas']];
   const cab=`<div class="ct-tabs" style="padding:0 2px;margin-bottom:12px">${tabs.map(([k,l])=>`<button class="ct-tab${_satTab===k?' on':''}" onclick="satTab('${k}')">${l} (${v[k].length})</button>`).join('')}</div>`;
-  const filas=v[_satTab], ver=filas.slice(0,300);
+  const filas=_satFilasTab(v), ver=filas.slice(0,300);
   const pie=filas.length>ver.length?`<div style="padding:10px;color:var(--muted);font-size:12px">Se muestran 300 de ${filas.length}. Usá las fechas o el buscador; el Excel las trae todas.</div>`:'';
-  if(!filas.length)return cab+`<div class="empty">${_satBusca||_satDesde||_satHasta?'Ninguna coincide con los filtros.':_satTab==='revisar'?'✓ Nada por revisar.':'No hay ninguna aquí.'}</div>`;
+  if(!filas.length)return cab+(_satTab==='gastos'&&_satCat?_satResumenGastos(v.gastos):'')+`<div class="empty">${_satBusca||_satDesde||_satHasta?'Ninguna coincide con los filtros.':_satTab==='revisar'?'✓ Nada por revisar.':'No hay ninguna aquí.'}</div>`;
   if(_satTab==='sinsat')return cab+`<p style="font-size:12.5px;color:var(--muted);margin:0 0 10px">Compras con factura en SEFE que no aparecen entre las leídas de la SAT. Puede ser un número mal escrito, una factura a nombre de otra empresa o días que todavía no se importaron.</p>
     <table class="cards"><thead><tr><th>Fecha</th><th>Compra</th><th>Proveedor</th><th>Factura anotada</th><th style="text-align:right">Total</th></tr></thead><tbody>
     ${ver.map(c=>`<tr><td data-label="Fecha">${fdate(c.fecha)}</td><td data-label="Compra">${_satCompraLink(c)}</td><td data-label="Proveedor" style="font-weight:600">${escHtml(c.proveedorNombre||'—')}</td><td data-label="Factura anotada">${escHtml(c.docProv||'—')}</td><td data-label="Total" class="num" style="text-align:right;font-weight:600">${money(c.total)}</td></tr>`).join('')}</tbody></table>`+pie;
   const bloqueo=soloLectura()?'disabled':'';
-  return cab+`<table class="cards cards-fijas"><thead><tr><th>Fecha</th><th>Proveedor y factura</th><th>Grupo</th><th style="text-align:right">Total</th><th>Estado</th></tr></thead><tbody>
+  return cab+(_satTab==='gastos'?_satResumenGastos(v.gastos):'')+`<table class="cards cards-fijas"><thead><tr><th>Fecha</th><th>Proveedor y factura</th><th>Grupo</th><th style="text-align:right">Total</th><th>Estado</th></tr></thead><tbody>
     ${ver.map(x=>{const f=x.f,e=SAT_ESTADOS[x.estado],acc=_satAcciones(x);return `<tr>
       <td data-label="Fecha" style="white-space:nowrap">${fdate(f.fecha)}</td>
       <td data-label="Proveedor" style="white-space:normal"><div><a href="javascript:satVer(${Number(f.id)})" title="Ver la factura" style="color:inherit;font-weight:700">${escHtml(f.nombre_emisor||'—')}</a><div style="font-size:11px;color:var(--muted)">NIT ${escHtml(f.nit_emisor||'—')} · <span style="white-space:nowrap">${escHtml(x.doc)}</span> · <a href="javascript:satVer(${Number(f.id)})" style="color:var(--info,#2B5C8A)">Ver</a></div></div></td>
-      <td data-label="Grupo"><select ${bloqueo} aria-label="Grupo del proveedor" onchange="satGrupo(${Number(f.id)},this.value)" style="font-size:12px;padding:5px 8px;width:auto;max-width:150px">${x.grupo?'':'<option value="">Elegir…</option>'}${Object.keys(SAT_GRUPOS).map(g=>`<option value="${g}"${x.grupo===g?' selected':''}>${SAT_GRUPOS[g]}</option>`).join('')}</select></td>
+      <td data-label="Grupo"><select ${bloqueo} aria-label="Grupo del proveedor" onchange="satGrupo(${Number(f.id)},this.value)" style="font-size:12px;padding:5px 8px;width:auto;max-width:150px">${_satOpciones(x)}</select>${f.grupo?'<div style="font-size:11px;color:var(--muted);margin-top:3px">Solo esta factura</div>':''}</td>
       <td data-label="Total" class="num" style="text-align:right;font-weight:600;white-space:nowrap">${_satMonto(f)}</td>
       <td data-label="Estado" style="white-space:normal"><div><b style="color:${e[1]}">${e[0]}</b><div style="font-size:11.5px;color:var(--muted);line-height:1.45">${_satDetalle(x)}</div>${acc?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px">${acc}</div>`:''}</div></td></tr>`;}).join('')}
   </tbody></table>`+pie;
@@ -207,23 +233,38 @@ async function satVer(id){
     ${fila('IVA',iva?m(iva):'')}${imp}${fila('Total','<b>'+_satMonto(f)+'</b>')}
     ${sec('En SEFE')}
     <div style="font-size:12.5px;line-height:1.5"><b style="color:${e[1]}">${e[0]}</b><div style="color:var(--muted)">${_satDetalle(x)}</div></div>${comp}
+    ${soloLectura()?'':`${sec('Clasificación de esta factura')}<select aria-label="Clasificación solo de esta factura" onchange="satSoloEsta(${Number(id)},this.value)" style="font-size:12.5px"><option value="">Igual que el proveedor</option>${x.f.grupo?_satOpciones(x):_satOpciones({grupo:null}).replace('<option value="">Elegir…</option>','')}</select><p style="font-size:11.5px;color:var(--muted);margin:4px 0 0">Cambia solo esta factura. Sirve para proveedores que venden de todo.</p>`}
     <p style="font-size:12px;color:var(--muted);line-height:1.5;margin:14px 0 0">La lista de la SAT no trae los productos.${url?` <a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer" style="color:var(--info,#2B5C8A);font-weight:600">Abrir en la página de la SAT</a>`:''}</p>`,null);
   $('#m-save').style.display='none';
 }
 window.satVer=satVer;
 
 // El grupo se guarda por proveedor: vale para sus facturas de antes y de después.
-async function satGrupo(id,grupo){
-  const x=_satFila(id); if(!x||!SAT_GRUPOS[grupo]||soloLectura())return _satRefrescar();
-  const f=x.f, emp=_satFacturas.emp, nit=_satProvKey(f);
-  const {error}=await sb.from('sat_proveedores').upsert({empresa:emp,nit,nombre:f.nombre_emisor,grupo,actualizado:new Date().toISOString()},{onConflict:'empresa,nit'});
+async function satGrupo(id,valor){
+  const x=_satFila(id), el=_satElegido(valor); if(!x||!el||soloLectura())return _satRefrescar();
+  if(x.f.grupo)return satSoloEsta(id,valor);   // esta factura tiene grupo propio
+  const {grupo,categoria}=el, f=x.f, emp=_satFacturas.emp, nit=_satProvKey(f);
+  const {error}=await sb.from('sat_proveedores').upsert({empresa:emp,nit,nombre:f.nombre_emisor,grupo,categoria,actualizado:new Date().toISOString()},{onConflict:'empresa,nit'});
   if(error){ toast('No se pudo guardar el grupo',escHtml(error.message),true); return _satRefrescar(); }
-  if(emp===_satEmp())_satGrupos[nit]=grupo;
-  logAudit('Facturas SAT · grupo de proveedor',emp+' · '+(f.nombre_emisor||nit)+' · '+SAT_GRUPOS[grupo]);
-  toast('✓ '+SAT_GRUPOS[grupo],'Todas las facturas de '+escHtml(f.nombre_emisor||nit)+' quedan en este grupo');
+  if(emp===_satEmp()){ _satGrupos[nit]=grupo; _satCats[nit]=categoria; }
+  logAudit('Facturas SAT · grupo de proveedor',emp+' · '+(f.nombre_emisor||nit)+' · '+el.lbl);
+  toast('✓ '+el.lbl,'Todas las facturas de '+escHtml(f.nombre_emisor||nit)+' quedan aquí');
   _satRefrescar();
 }
 window.satGrupo=satGrupo;
+
+// Para proveedores que venden de todo: el grupo de UNA factura, sin tocar las
+// demás. Vacío = vuelve a seguir al proveedor.
+async function satSoloEsta(id,valor){
+  const x=_satFila(id), el=valor?_satElegido(valor):{grupo:null,categoria:null,lbl:'igual que el proveedor'}; if(!x||!el||soloLectura())return _satRefrescar();
+  const cambio={grupo:el.grupo,categoria:el.categoria};
+  const {data,error}=await sb.from('sat_facturas').update(cambio).eq('id',id).select('id');
+  if(error||!data||!data.length){ toast('No se pudo cambiar',escHtml(error?error.message:'No tenés permiso para cambiarla'),true); return _satRefrescar(); }
+  Object.assign(x.f,cambio);
+  logAudit('Facturas SAT · grupo de una factura',_satEmp()+' · '+x.doc+' · '+el.lbl);
+  toast('✓ Solo esta factura',escHtml(x.doc)+' · '+el.lbl); _satRefrescar();
+}
+window.satSoloEsta=satSoloEsta;
 
 // Abre "Registrar factura" de la compra, ya con el número y la fecha de la SAT.
 function satRegistrar(id,compraId){
@@ -267,9 +308,9 @@ window.satVincular=satVincular;
 
 function _satFilasExcel(){
   const quitar=h=>_desHtml(h);
-  const v=_satVista()[_satTab];
+  const v=_satFilasTab(_satVista());
   if(_satTab==='sinsat')return v.map(c=>({Fecha:fdate(c.fecha),Compra:'CMP-'+padn(c.id),Proveedor:c.proveedorNombre||'','Factura anotada':c.docProv||'',Total:Number(c.total)||0}));
-  return v.map(x=>({Fecha:fdate(x.f.fecha),Proveedor:x.f.nombre_emisor||'',NIT:x.f.nit_emisor||'',Factura:x.doc,Tipo:x.f.tipo_dte||'',Grupo:SAT_GRUPOS[x.grupo]||'',Moneda:x.f.moneda||'GTQ',Total:x.f.total==null?null:Number(x.f.total),IVA:x.f.iva==null||x.f.iva===''?null:Number(x.f.iva),'Total en SEFE':x.totalSefe,Estado:SAT_ESTADOS[x.estado][0],Detalle:quitar(_satDetalle(x))}));
+  return v.map(x=>({Fecha:fdate(x.f.fecha),Proveedor:x.f.nombre_emisor||'',NIT:x.f.nit_emisor||'',Factura:x.doc,Tipo:x.f.tipo_dte||'',Grupo:SAT_GRUPOS[x.grupo]||'','Categoría':x.grupo==='gasto'?_satCatLbl(x.categoria):'',Moneda:x.f.moneda||'GTQ',Total:x.f.total==null?null:Number(x.f.total),IVA:x.f.iva==null||x.f.iva===''?null:Number(x.f.iva),'Total en SEFE':x.totalSefe,Estado:SAT_ESTADOS[x.estado][0],Detalle:quitar(_satDetalle(x))}));
 }
 function _desHtml(h){ return String(h||'').replace(/<br>/g,' · ').replace(/<[^>]+>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&amp;/g,'&'); }
 async function satExcel(){
