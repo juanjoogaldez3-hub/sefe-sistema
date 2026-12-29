@@ -1166,13 +1166,13 @@ function renderReportes(){
       &&(!repFiltros.cuentaBanco||String(m.cuentaId)===String(repFiltros.cuentaBanco))).map(m=>{
       const cta=cuentasBanco.find(x=>x.id===m.cuentaId)||{};
       const c=m.origen==='pago_proveedor'?compras.find(x=>x.id===m.origenId):null, k=m.categoria||'otro';
-      return {id:m.id,num:m.poliza,poliza:'POL-'+String(m.poliza).padStart(6,'0'),fecha:m.fecha,empresa:m.empresa||'SEFE',benef:m.beneficiario||(c&&c.proveedorNombre)||'—',concepto:m.concepto||'—',k,cat:CAT_MOV_LBL[k]||k,usd:cta.moneda==='USD',factura:(c&&c.docProv)||'—',monto:Number(m.monto)||0,cuenta:cta.nombre||'—',referencia:m.referencia||'—',registradoPor:m.registradoPor||'—'};
+      return {id:m.id,num:m.poliza,poliza:'POL-'+String(m.poliza).padStart(6,'0'),fecha:m.fecha,empresa:m.empresa||'SEFE',benef:m.beneficiario||(c&&c.proveedorNombre)||'—',concepto:m.concepto||'—',k,cat:CAT_MOV_LBL[k]||k,usd:cta.moneda==='USD',factura:(c&&c.docProv)||'—',monto:Number(m.monto)||0,cuenta:cta.nombre||'—',ctaNum:String(cta.numero||'').trim(),referencia:m.referencia||'—',registradoPor:m.registradoPor||'—'};
     }).sort((a,b)=>String(b.fecha).slice(0,10).localeCompare(String(a.fecha).slice(0,10))||b.num-a.num);
     // Las de cuentas en dólares van aparte: no se suman con quetzales.
     const filas=todas.filter(x=>!x.usd), usd=todas.filter(x=>x.usd);
     const suma=l=>l.reduce((s,x)=>s+x.monto,0), total=suma(filas), tras=filas.filter(x=>x.k==='transferencia'), nPol=filas.length+' póliza'+(filas.length!==1?'s':'');
     const porCat={}; filas.forEach(x=>{const o=porCat[x.cat]||(porCat[x.cat]={n:0,t:0});o.n++;o.t+=x.monto;});
-    exportData=todas.map(x=>({Fecha:fdate(x.fecha),'Póliza':x.referencia,Empresa:nombreEmpresa(x.empresa),Beneficiario:x.benef,Concepto:x.concepto,'Categoría':x.cat,Factura:x.factura,Monto:x.usd?'':x.monto,...(usd.length?{'En dólares':x.usd?x.monto:''}:{}),Cuenta:x.cuenta,'Registrado por':x.registradoPor}));
+    exportData=todas.map(x=>({Fecha:fdate(x.fecha),'Póliza':x.referencia,Empresa:nombreEmpresa(x.empresa),Beneficiario:x.benef,Concepto:x.concepto,'Categoría':x.cat,Factura:x.factura,Monto:x.usd?'':x.monto,...(usd.length?{'En dólares':x.usd?x.monto:''}:{}),Cuenta:x.cuenta+(x.ctaNum?' ('+x.ctaNum+')':''),'Registrado por':x.registradoPor}));
     html+=`<div class="kpis stagger">${kpiHTML([
       {ic:'i-danger',svg:'<path d="M12 19V5M5 12l7-7 7 7"/>',lbl:'Total en pólizas',val:money(total),sub:nPol},
       {ic:'i-warn',svg:'<path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',lbl:'Sin traslados',val:money(total-suma(tras)),sub:'Lo que sí salió'},
@@ -1187,12 +1187,12 @@ function renderReportes(){
         <td><div style="font-weight:600">${escHtml(x.benef)}</div><div style="font-size:11.5px;color:var(--muted)">${escHtml(x.concepto)}</div></td>
         <td><span class="badge b-muted" style="font-size:10.5px">${escHtml(x.cat)}</span></td>
         <td class="num" style="font-weight:700;white-space:nowrap">${money(x.monto)}</td>
-        <td style="font-size:12px">${escHtml(x.cuenta)}</td>
+        <td style="font-size:12px"><div>${escHtml(x.cuenta)}</div>${x.ctaNum?`<div style="font-size:11.5px;color:var(--muted);white-space:nowrap">${escHtml(x.ctaNum)}</div>`:''}</td>
         <td style="font-size:12px;color:var(--muted)">${escHtml(x.registradoPor)}</td>
       </tr>`).join(''):'<tr><td colspan="7" class="empty">Sin pólizas en el período</td></tr>'}</tbody></table>
       ${filas.length?`<div style="text-align:right;padding:13px 18px;font-family:var(--disp);font-size:15px;font-weight:600;border-top:1.5px solid var(--line-strong)">Total: ${money(total)}</div>`:''}</div>
       ${usd.length?`<div class="panel"><div class="panel-head"><h3>Pólizas en dólares</h3><span style="font-size:12px;color:var(--muted)">No se suman arriba · total ${moneyC(suma(usd),'USD')}</span></div>
-      <table><thead><tr><th>Fecha</th><th>Póliza</th><th>Beneficiario</th><th>Categoría</th><th>Dólares</th><th>Cuenta</th></tr></thead><tbody>${usd.map(x=>`<tr><td style="color:var(--muted)">${fdate(x.fecha)}</td><td><a href="#" onclick="polizaChequeUI(${Number(x.id)});return false" title="Ver la póliza ${x.poliza}" style="font-weight:700;color:var(--green)">${escHtml(x.referencia==='—'?'Sin número':x.referencia)}</a></td><td><div style="font-weight:600">${escHtml(x.benef)}</div><div style="font-size:11.5px;color:var(--muted)">${escHtml(x.concepto)}</div></td><td>${escHtml(x.cat)}</td><td class="num" style="font-weight:700">${moneyC(x.monto,'USD')}</td><td style="font-size:12px">${escHtml(x.cuenta)}</td></tr>`).join('')}</tbody></table></div>`:''}`;
+      <table><thead><tr><th>Fecha</th><th>Póliza</th><th>Beneficiario</th><th>Categoría</th><th>Dólares</th><th>Cuenta</th></tr></thead><tbody>${usd.map(x=>`<tr><td style="color:var(--muted)">${fdate(x.fecha)}</td><td><a href="#" onclick="polizaChequeUI(${Number(x.id)});return false" title="Ver la póliza ${x.poliza}" style="font-weight:700;color:var(--green)">${escHtml(x.referencia==='—'?'Sin número':x.referencia)}</a></td><td><div style="font-weight:600">${escHtml(x.benef)}</div><div style="font-size:11.5px;color:var(--muted)">${escHtml(x.concepto)}</div></td><td>${escHtml(x.cat)}</td><td class="num" style="font-weight:700">${moneyC(x.monto,'USD')}</td><td style="font-size:12px"><div>${escHtml(x.cuenta)}</div>${x.ctaNum?`<div style="font-size:11.5px;color:var(--muted);white-space:nowrap">${escHtml(x.ctaNum)}</div>`:''}</td></tr>`).join('')}</tbody></table></div>`:''}`;
   }
   else if(repType==='cxc'){
     const porCli={};

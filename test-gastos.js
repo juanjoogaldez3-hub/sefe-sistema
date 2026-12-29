@@ -20,7 +20,7 @@ const ok = (t, c, e) => { n++; if (!c) fallos++; console.log((c ? '  ✓ ' : '  
   await p.waitForTimeout(1500);
   await p.evaluate(() => {
     const m = (id, fecha, monto, categoria, o) => ({ id, fecha, monto, categoria, tipo: 'salida', origen: 'manual', cuentaId: 4, poliza: id, concepto: 'Concepto ' + id, beneficiario: 'Benef <i>' + id + '</i>', referencia: 'R' + id, registradoPor: 'Wendy', anulado: false, empresa: 'SEFE', ...o });
-    cuentasBanco = [{ id: 4, nombre: 'BI Monetaria', moneda: 'GTQ', empresa: 'SEFE', activo: true }, { id: 5, nombre: 'BAC', moneda: 'GTQ', empresa: 'SEFE', activo: true }];
+    cuentasBanco = [{ id: 4, nombre: 'BI Monetaria', numero: '2880000001', moneda: 'GTQ', empresa: 'SEFE', activo: true }, { id: 5, nombre: 'BAC', moneda: 'GTQ', empresa: 'SEFE', activo: true }];
     proveedores = []; compras = [{ id: 10, proveedorId: 1, proveedorNombre: 'Papelera', items: [], total: 100, fecha: '2026-10-05', docProv: 'AAAAAAAA-1', abonos: [], empresa: 'SEFE' }];
     movimientosBanco = [
       m(1, '2026-12-01', 100.25, 'proveedor', { origen: 'pago_proveedor', origenId: 10, beneficiario: null }), m(2, '2026-12-31', 50, 'combustible'), m(3, '2026-12-15', 200, 'planilla', { cuentaId: 5 }), m(4, '2026-12-15', 1000, 'transferencia'),
@@ -43,6 +43,7 @@ const ok = (t, c, e) => { n++; if (!c) fallos++; console.log((c ? '  ✓ ' : '  
   await p.evaluate(() => { window._ab = []; window._pc = polizaChequeUI; polizaChequeUI = window.polizaChequeUI = id => window._ab.push(id); });
   await p.click('#rep-body a:text-is("R2")');
   ok('al tocar la referencia se abre esa póliza', await p.evaluate(() => { const r = window._ab.join() === '2'; polizaChequeUI = window.polizaChequeUI = window._pc; return r; }));
+  ok('debajo de la cuenta sale su número, también en el Excel', /BI Monetaria\s*\n\s*2880000001/.test(await txt()) && d[3].Cuenta === 'BI Monetaria (2880000001)', d[3]);
   ok('el beneficiario no se interpreta como HTML', /Benef <i>2<\/i>/.test(await txt()));
   if (FOTO) await p.screenshot({ path: FOTO, fullPage: true });
   ok('las tablas caben en la compu', await p.evaluate(() => [...document.querySelectorAll('#rep-body table')].every(t => t.getBoundingClientRect().right <= t.closest('.panel').getBoundingClientRect().right + 1)));
