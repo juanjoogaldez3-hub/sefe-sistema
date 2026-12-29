@@ -7,7 +7,9 @@
 // (sat_proveedores) y el grupo / la compra vinculada de una factura
 // (sat_facturas). Las compras y los pagos se registran en sus pantallas.
 // =====================================================================
-const SAT_TOLERANCIA=0.5;               // quetzales de diferencia que se toman como redondeo
+// Los montos se comparan EXACTOS, al centavo (decisión de Juanjo, 29-12-2026):
+// un centavo de diferencia ya es "Monto distinto". Sin margen de redondeo.
+const _satCent=n=>Math.round((Number(n)||0)*100);
 const SAT_GRUPOS={mercaderia:'Mercadería',gasto:'Gasto',ajena:'No es del negocio'};
 const SAT_ESTADOS={
   anulada_viva:['Anulada en la SAT','var(--danger)','La SAT la tiene anulada, pero en SEFE la compra sigue vigente'],
@@ -42,7 +44,7 @@ function satCruzar({facturas,compras,movs,grupos,provs}){
   const porDoc={};
   vivas.filter(c=>c.facturada).forEach(c=>{ const k=_satClave(c.docProv); if(k&&k!=='—')(porDoc[k]=porDoc[k]||[]).push(c); });
   const suma=cs=>Math.round(cs.reduce((s,c)=>s+(Number(c.total)||0),0)*100)/100;
-  const cerca=(a,b,t)=>Math.abs((Number(a)||0)-(Number(b)||0))<=t;
+  const igual=(a,b)=>_satCent(a)===_satCent(b);
   const dias=(a,b)=>{ const x=_satDia(a),y=_satDia(b); return x==null||y==null?9999:Math.abs(x-y); };
 
   // 1) Qué compras corresponden a cada factura. Una factura puede estar
@@ -54,7 +56,7 @@ function satCruzar({facturas,compras,movs,grupos,provs}){
     if(!cs.length)cs=porDoc[k]||[];
     if(!cs.length&&f.total!=null){
       // Número mal escrito: solo la serie, o el mismo número con la serie equivocada, y el mismo monto.
-      cs=Object.keys(porDoc).filter(d=>d===f.serie||(String(f.numero||'').length>=7&&d.endsWith('-'+f.numero))).flatMap(d=>porDoc[d]).filter(c=>cerca(c.total,f.total,SAT_TOLERANCIA));
+      cs=Object.keys(porDoc).filter(d=>d===f.serie||(String(f.numero||'').length>=7&&d.endsWith('-'+f.numero))).flatMap(d=>porDoc[d]).filter(c=>igual(c.total,f.total));
       dudosa=cs.length>0;
     }
     cs.forEach(c=>{ usadas.add(c.id); if(c.proveedorId!=null)provDe[_satProvKey(f)]=c.proveedorId; });
@@ -81,7 +83,7 @@ function satCruzar({facturas,compras,movs,grupos,provs}){
     if(f.tipo_dte&&!/^F/i.test(f.tipo_dte)){ x.estado='nota'; return; }
     if(x.compras.length){
       x.diferencia=otraMoneda||f.total==null?null:Math.round((x.totalSefe-f.total)*100)/100;
-      x.estado=x.diferencia!=null&&Math.abs(x.diferencia)<=SAT_TOLERANCIA?'cuadra':'monto';
+      x.estado=x.diferencia!=null&&x.diferencia===0?'cuadra':'monto';
       return;
     }
     if(x.grupo==='mercaderia'){
@@ -89,7 +91,7 @@ function satCruzar({facturas,compras,movs,grupos,provs}){
       if(otraMoneda||f.total==null)return;
       // ¿Ya está la compra, pero sin su factura (o con otro número)?
       const cand=vivas.filter(c=>!usadas.has(c.id)).map(c=>({c,mismo:c.proveedorId===x.proveedorId&&x.proveedorId!=null,d:dias(c.fecha,f.fecha),dif:Math.abs((Number(c.total)||0)-f.total)}))
-        .filter(y=>y.mismo?(y.dif<=Math.max(SAT_TOLERANCIA,f.total*0.01)&&y.d<=45):(x.proveedorId==null&&y.dif<=SAT_TOLERANCIA&&y.d<=10))
+        .filter(y=>y.mismo?(y.dif<=f.total*0.01&&y.d<=45):(x.proveedorId==null&&igual(y.c.total,f.total)&&y.d<=10))
         .sort((a,b)=>(a.c.facturada?1:0)-(b.c.facturada?1:0)||a.d-b.d)[0];
       if(cand)x.sugerida=cand.c;
       return;
@@ -97,7 +99,7 @@ function satCruzar({facturas,compras,movs,grupos,provs}){
     if(x.grupo==='gasto'){
       x.estado='gasto';
       if(otraMoneda||f.total==null)return;
-      const m=salidas.filter(s=>!pagosUsados.has(s.id)&&cerca(s.monto,f.total,0.01)&&(d=>d>=-5&&d<=45)(_satDia(s.fecha)-_satDia(f.fecha))).sort((a,b)=>dias(a.fecha,f.fecha)-dias(b.fecha,f.fecha))[0];
+      const m=salidas.filter(s=>!pagosUsados.has(s.id)&&igual(s.monto,f.total)&&(d=>d>=-5&&d<=45)(_satDia(s.fecha)-_satDia(f.fecha))).sort((a,b)=>dias(a.fecha,f.fecha)-dias(b.fecha,f.fecha))[0];
       if(m){ x.pago=m; pagosUsados.add(m.id); }
       return;
     }
