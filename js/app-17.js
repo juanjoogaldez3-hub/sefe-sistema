@@ -62,6 +62,11 @@ function _satNombre(s){
 }
 const _satDia=f=>{ const t=Date.parse(String(f||'').slice(0,10)+'T12:00:00Z'); return isNaN(t)?null:Math.round(t/86400000); };
 
+// Salidas de banco que pueden ser un gasto con factura. Sueldos, préstamos e
+// impuestos quedan fuera: no llevan factura y no todos los que ven esto deben verlos.
+const _SAT_SIN_GASTO=['planilla','transferencia','pago_prestamo','pago_intereses','impuestos','ajuste','cobro'];
+const _satSalidas=movs=>(movs||[]).filter(m=>m.tipo==='salida'&&!m.anulado&&m.origen==='manual'&&!_SAT_SIN_GASTO.includes(m.categoria));
+
 function satCruzar({facturas,compras,movs,grupos,cats,provs}){
   const vivas=(compras||[]).filter(c=>!c.anulado);
   const porDoc={};
@@ -93,9 +98,10 @@ function satCruzar({facturas,compras,movs,grupos,cats,provs}){
   };
 
   // 2) Estado de cada una.
-  const pagosUsados=new Set();
-  const SIN_GASTO=['planilla','transferencia','pago_prestamo','pago_intereses','impuestos','ajuste','cobro'];
-  const salidas=(movs||[]).filter(m=>m.tipo==='salida'&&!m.anulado&&m.origen==='manual'&&!SIN_GASTO.includes(m.categoria));
+  // Lo que ya se unió a mano manda; después se buscan los posibles pagos.
+  const movVivo={}; (movs||[]).forEach(m=>{ if(m.tipo==='salida'&&!m.anulado)movVivo[m.id]=m; });
+  const pagosUsados=new Set((facturas||[]).filter(f=>f.mov_id!=null&&movVivo[f.mov_id]).map(f=>f.mov_id));
+  const salidas=_satSalidas(movs).filter(m=>!m.usd);
   filas.forEach(x=>{
     const f=x.f, key=_satProvKey(f), otraMoneda=!!(f.moneda&&f.moneda!=='GTQ');
     const elegido=f.grupo||(grupos||{})[key]||null;
@@ -121,10 +127,11 @@ function satCruzar({facturas,compras,movs,grupos,cats,provs}){
       return;
     }
     if(x.grupo==='gasto'){
-      x.estado='gasto';
+      x.estado='gasto'; x.pagoEstado='sin';
+      if(f.mov_id!=null&&movVivo[f.mov_id]){ x.pago=movVivo[f.mov_id]; x.pagoEstado='pagado'; return; }
       if(otraMoneda||f.total==null)return;
       const m=salidas.filter(s=>!pagosUsados.has(s.id)&&igual(s.monto,f.total)&&(d=>d>=-5&&d<=45)(_satDia(s.fecha)-_satDia(f.fecha))).sort((a,b)=>dias(a.fecha,f.fecha)-dias(b.fecha,f.fecha))[0];
-      if(m){ x.pago=m; pagosUsados.add(m.id); }
+      if(m){ x.pago=m; x.pagoEstado='posible'; pagosUsados.add(m.id); }
       return;
     }
     x.estado=x.grupo==='ajena'?'ajena':'clasificar';
@@ -139,9 +146,19 @@ function satCruzar({facturas,compras,movs,grupos,cats,provs}){
 }
 window.satCruzar=satCruzar;
 
+// Movimientos de la empresa, con los de cuentas en dólares marcados.
+function _satMovs(emp){
+  const usd=new Set((cuentasBanco||[]).filter(c=>c.moneda&&c.moneda!=='GTQ').map(c=>c.id));
+  return (movimientosBanco||[]).filter(m=>(m.empresa||'SEFE')===emp).map(m=>usd.has(m.cuentaId)?{...m,usd:true}:m);
+}
+const SAT_PAGOS={pagado:['Pagado','var(--ok)'],posible:['Posible pago','var(--info,#2B5C8A)'],sin:['Sin pago identificado','var(--warn)']};
+const _satEst=x=>x.estado==='gasto'?SAT_PAGOS[x.pagoEstado]:SAT_ESTADOS[x.estado];
+let _satPago='', _satSel=new Set();
+// Unir pagos es cosa de quien ve Bancos.
+const _satPuedeUnir=()=>!soloLectura()&&tienePermiso('bancos');
 function _satDatos(){
   const emp=_satEmp(), deEmp=a=>(a||[]).filter(x=>(x.empresa||'SEFE')===emp);
-  return satCruzar({facturas:(_satFacturas&&_satFacturas.filas)||[],compras:deEmp(compras),movs:deEmp(movimientosBanco),grupos:_satGrupos,cats:_satCats,provs:deEmp(proveedores)});
+  return satCruzar({facturas:(_satFacturas&&_satFacturas.filas)||[],compras:deEmp(compras),movs:_satMovs(emp),grupos:_satGrupos,cats:_satCats,provs:deEmp(proveedores)});
 }
 function _satEnRango(fecha){ const d=String(fecha||'').slice(0,10); return (!_satDesde||d>=_satDesde)&&(!_satHasta||d<=_satHasta); }
 function _satVista(){
@@ -152,6 +169,7 @@ function _satVista(){
   return {todas:fs,revisar:fs.filter(x=>SAT_REVISAR.includes(x.estado)),cuadran:fs.filter(x=>x.estado==='cuadra'),gastos:fs.filter(x=>x.estado==='gasto'),otras:fs.filter(x=>['ajena','anulada','nota'].includes(x.estado)),sinsat:ss};
 }
 function _satMonto(f){ return f.total==null?'—':(f.moneda&&f.moneda!=='GTQ'?escHtml(f.moneda)+' '+Number(f.total).toFixed(2):money(Number(f.total))); }
+const _satMovMonto=m=>m.usd?'USD '+Number(m.monto).toFixed(2):money(m.monto);
 function _satCompraLink(c){ return `<a style="color:var(--info,#2B5C8A)" href="javascript:verCompra(${Number(c.id)})">CMP-${padn(c.id)}</a>`; }
 
 function _satDetalle(x){
@@ -159,7 +177,7 @@ function _satDetalle(x){
   if(x.compras.length)p.push(x.compras.map(_satCompraLink).join(', ')+(x.dudosa?' · el número está mal escrito en SEFE ('+escHtml(x.compras[0].docProv)+')':''));
   if(x.estado==='monto')p.push(x.diferencia==null?'Está en otra moneda: revisala a mano':`En SEFE: ${money(x.totalSefe)} (${x.diferencia>0?'+':'−'}${money(Math.abs(x.diferencia))})`);
   if(x.sugerida)p.push(`Parece ser ${_satCompraLink(x.sugerida)} (${money(x.sugerida.total)})${x.sugerida.facturada?', que tiene otro número: '+escHtml(x.sugerida.docProv||'—'):x.sugerida.estadoRecepcion==='recibida'||x.sugerida.especial?'':', todavía sin recibir completa'}`);
-  if(x.estado==='gasto')p.push(x.pago?`Posible pago: ${fdate(x.pago.fecha)} · ${escHtml(x.pago.concepto||'')}`:'Sin una salida de banco por ese monto');
+  if(x.estado==='gasto')p.push(x.pago?`${fdate(x.pago.fecha)} · ${escHtml(x.pago.concepto||'')}${x.pagoEstado==='pagado'?(x.pago.beneficiario?' · '+escHtml(x.pago.beneficiario):'')+' · '+_satMovMonto(x.pago):''}`:'Puede que no se haya subido, o que esté pagado junto con otros');
   else if(SAT_ESTADOS[x.estado][2])p.push(SAT_ESTADOS[x.estado][2]);
   return p.join('<br>');
 }
@@ -167,6 +185,7 @@ function _satAcciones(x){
   if(soloLectura())return '';
   const b=(t,fn,cls)=>`<button class="btn ${cls||'btn-ghost'} btn-sm" onclick="${fn}">${t}</button>`, id=Number(x.f.id), s=x.sugerida;
   if(x.estado==='falta')return (s&&!s.facturada&&!s.especial&&s.estadoRecepcion==='recibida'?b('Registrar en CMP-'+padn(s.id),`satRegistrar(${id},${Number(s.id)})`,'btn-primary'):s||!tienePermiso('nuevacompra')?'':b('Crear compra',`satCrearCompra(${id})`,'btn-primary'))+' '+b('Vincular',`satVincular(${id})`);
+  if(x.estado==='gasto')return !_satPuedeUnir()?'':x.pagoEstado==='pagado'?b('Quitar del pago',`satUnirA([${id}],null)`):(x.pagoEstado==='posible'?b('Confirmar pago',`satUnirA([${id}],${Number(x.pago.id)})`,'btn-primary')+' ':'')+b('Unir a un pago',`satUnir(${id})`);
   if(x.f.compra_id!=null||x.estado==='monto')return b('Vincular',`satVincular(${id})`);
   return '';
 }
@@ -181,7 +200,20 @@ function _satElegido(v){
   return !SAT_GRUPOS[grupo]||(cat&&!SAT_CATEGORIAS[cat])?null:{grupo,categoria:grupo==='gasto'?cat||null:null,lbl:grupo==='gasto'?_satCatLbl(cat):SAT_GRUPOS[grupo]};
 }
 // Lo que se ve (y se exporta) en la pestaña: en Gastos aplica la categoría elegida.
-function _satFilasTab(v){ return _satTab==='gastos'&&_satCat?v.gastos.filter(x=>(x.categoria||'-')===_satCat):v[_satTab]; }
+function _satFilasTab(v){ return _satTab==='gastos'?_satDeCat(v).filter(x=>!_satPago||x.pagoEstado===_satPago):v[_satTab]; }
+const _satDeCat=v=>_satCat?v.gastos.filter(x=>(x.categoria||'-')===_satCat):v.gastos;
+function satPago(k){ _satPago=k; _satRefrescar(); }
+window.satPago=satPago;
+// Filtro por pago y, con facturas marcadas, cuánto suman.
+function _satBarraPagos(v){
+  const g=_satDeCat(v), n=k=>g.filter(x=>x.pagoEstado===k).length, sel=v.gastos.filter(x=>_satSel.has(x.f.id));
+  const chip=(k,l,c)=>`<button onclick="satPago('${k}')" aria-pressed="${_satPago===k}" style="cursor:pointer;font:inherit;font-size:12.5px;border-radius:99px;padding:5px 13px;border:1px solid ${_satPago===k?'var(--green)':'var(--line-strong)'};background:${_satPago===k?'var(--green)':'transparent'};color:${_satPago===k?'#fff':'inherit'}">${l} (${c})</button>`;
+  return `<div style="display:flex;gap:7px;flex-wrap:wrap;margin:0 0 12px">${chip('','Todos',g.length)}${Object.entries(SAT_PAGOS).map(([k,[l]])=>chip(k,l,n(k))).join('')}</div>`
+    +(sel.length?`<div id="sat-barra" style="position:sticky;top:0;z-index:3;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#EDF3DD;border:1px solid var(--line-strong);border-radius:10px;padding:9px 13px;margin:0 0 12px;font-size:13px"><span style="flex:1 1 150px">${sel.length} factura${sel.length===1?'':'s'} · <b>${money(_satSuma(sel))}</b></span><button class="btn btn-primary btn-sm" onclick="satUnir()">Unir a un pago</button><button class="btn btn-ghost btn-sm" onclick="satMarcar()">Quitar marcas</button></div>`:'');
+}
+const _satSuma=xs=>xs.reduce((s,x)=>s+_satCent(x.f.total),0)/100;
+function satMarcar(id,si){ if(id==null)_satSel.clear(); else if(si)_satSel.add(id); else _satSel.delete(id); _satRefrescar(); }
+window.satMarcar=satMarcar;
 function satCat(k){ _satCat=_satCat===k?'':k; _satRefrescar(); }
 window.satCat=satCat;
 function _satResumenGastos(gastos){
@@ -202,14 +234,14 @@ function _satTablaHTML(){
   const cab=`<div class="ct-tabs" style="padding:0 2px;margin-bottom:12px">${tabs.map(([k,l])=>`<button class="ct-tab${_satTab===k?' on':''}" onclick="satTab('${k}')">${l} (${v[k].length})</button>`).join('')}</div>`;
   const filas=_satFilasTab(v), ver=filas.slice(0,300);
   const pie=filas.length>ver.length?`<div style="padding:10px;color:var(--muted);font-size:12px">Se muestran 300 de ${filas.length}. Usá las fechas o el buscador; el Excel las trae todas.</div>`:'';
-  if(!filas.length)return cab+(_satTab==='gastos'&&_satCat?_satResumenGastos(v.gastos):'')+`<div class="empty">${_satBusca||_satDesde||_satHasta?'Ninguna coincide con los filtros.':_satTab==='revisar'?'✓ Nada por revisar.':'No hay ninguna aquí.'}</div>`;
+  if(!filas.length)return cab+(_satTab==='gastos'&&(_satCat||_satPago)?_satResumenGastos(v.gastos)+_satBarraPagos(v):'')+`<div class="empty">${_satBusca||_satDesde||_satHasta||_satTab==='gastos'&&(_satCat||_satPago)?'Ninguna coincide con los filtros.':_satTab==='revisar'?'✓ Nada por revisar.':'No hay ninguna aquí.'}</div>`;
   if(_satTab==='sinsat')return cab+`<p style="font-size:12.5px;color:var(--muted);margin:0 0 10px">Compras con factura en SEFE que no aparecen entre las leídas de la SAT. Puede ser un número mal escrito, una factura a nombre de otra empresa o días que todavía no se importaron.</p>
     <table class="cards"><thead><tr><th>Fecha</th><th>Compra</th><th>Proveedor</th><th>Factura anotada</th><th style="text-align:right">Total</th></tr></thead><tbody>
     ${ver.map(c=>`<tr><td data-label="Fecha">${fdate(c.fecha)}</td><td data-label="Compra">${_satCompraLink(c)}</td><td data-label="Proveedor" style="font-weight:600">${escHtml(c.proveedorNombre||'—')}</td><td data-label="Factura anotada">${escHtml(c.docProv||'—')}</td><td data-label="Total" class="num" style="text-align:right;font-weight:600">${money(c.total)}</td></tr>`).join('')}</tbody></table>`+pie;
-  const bloqueo=soloLectura()?'disabled':'';
-  return cab+(_satTab==='gastos'?_satResumenGastos(v.gastos):'')+`<table class="cards cards-fijas"><thead><tr><th>Fecha</th><th>Proveedor y factura</th><th>Grupo</th><th style="text-align:right">Total</th><th>Estado</th></tr></thead><tbody>
-    ${ver.map(x=>{const f=x.f,e=SAT_ESTADOS[x.estado],acc=_satAcciones(x);return `<tr>
-      <td data-label="Fecha" style="white-space:nowrap">${fdate(f.fecha)}</td>
+  const bloqueo=soloLectura()?'disabled':'', unir=_satPuedeUnir();
+  return cab+(_satTab==='gastos'?_satResumenGastos(v.gastos)+_satBarraPagos(v):'')+`<table class="cards cards-fijas"><thead><tr><th>Fecha</th><th>Proveedor y factura</th><th>Grupo</th><th style="text-align:right">Total</th><th>Estado</th></tr></thead><tbody>
+    ${ver.map(x=>{const f=x.f,e=_satEst(x),acc=_satAcciones(x);return `<tr>
+      <td data-label="Fecha" style="white-space:nowrap">${_satTab==='gastos'&&unir?`<label style="display:inline-flex;gap:9px;align-items:center;margin:0;cursor:pointer;font:inherit;color:inherit"><input type="checkbox" aria-label="Marcar la factura ${escHtml(x.doc)}" ${_satSel.has(f.id)?'checked':''} onchange="satMarcar(${Number(f.id)},this.checked)" style="width:16px;height:16px;margin:0">${fdate(f.fecha)}</label>`:fdate(f.fecha)}</td>
       <td data-label="Proveedor" style="white-space:normal"><div><a href="javascript:satVer(${Number(f.id)})" title="Ver la factura" style="color:inherit;font-weight:700">${escHtml(f.nombre_emisor||'—')}</a><div style="font-size:11px;color:var(--muted)">NIT ${escHtml(f.nit_emisor||'—')} · <span style="white-space:nowrap">${escHtml(x.doc)}</span> · <a href="javascript:satVer(${Number(f.id)})" style="color:var(--info,#2B5C8A)">Ver</a></div></div></td>
       <td data-label="Grupo"><select ${bloqueo} aria-label="Grupo del proveedor" onchange="satGrupo(${Number(f.id)},this.value)" style="font-size:12px;padding:5px 8px;width:auto;max-width:150px">${_satOpciones(x)}</select>${f.grupo?'<div style="font-size:11px;color:var(--muted);margin-top:3px">Solo esta factura</div>':''}</td>
       <td data-label="Total" class="num" style="text-align:right;font-weight:600;white-space:nowrap">${_satMonto(f)}</td>
@@ -217,7 +249,7 @@ function _satTablaHTML(){
   </tbody></table>`+pie;
 }
 function _satRefrescar(){ const t=document.getElementById('sat-tabla'); if(t)t.innerHTML=_satTablaHTML(); }
-function satTab(t){ _satTab=t; _satRefrescar(); }
+function satTab(t){ _satTab=t; _satSel.clear(); _satRefrescar(); }
 function satRango(k,v){ if(k==='desde')_satDesde=v; else _satHasta=v; _satRefrescar(); }
 window.satTab=satTab; window.satRango=satRango;
 function _satFila(id){ return _satDatos().filas.find(x=>x.f.id===id); }
@@ -257,7 +289,7 @@ async function satVer(id){
   const {data,error}=await sb.from('sat_facturas').select('id,uuid,nit_receptor,leida,crudo,detalle').eq('id',id).limit(1);
   const d=(data||[]).find(z=>z.id===id);
   if(error||!d){ toast('No se pudo abrir la factura',escHtml(error?error.message:'No tenés permiso para verla'),true); return; }
-  const f={...x.f,...d}, c=f.crudo||{}, e=SAT_ESTADOS[x.estado], num=v=>parseFloat(String(v==null?'':v).replace(/,/g,''))||0;
+  const f={...x.f,...d}, c=f.crudo||{}, e=_satEst(x), num=v=>parseFloat(String(v==null?'':v).replace(/,/g,''))||0;
   const m=v=>_satMonto({total:v,moneda:f.moneda}), hora=(String(c.fechaEmision||'').match(/T(\d{2}:\d{2})/)||[])[1];
   const fila=(l,v)=>v?`<div style="display:flex;gap:12px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px"><span style="flex:0 0 128px;color:var(--muted)">${l}</span><span style="flex:1;min-width:0;overflow-wrap:anywhere">${v}</span></div>`:'';
   const t=v=>escHtml(String(v==null?'':v).trim()), iva=num(c.totalIva);
@@ -352,11 +384,55 @@ function satVincular(id){
 }
 window.satVincular=satVincular;
 
+// Une una factura (o las marcadas) a una salida de banco que ya existe. Solo
+// guarda el vínculo: el movimiento de banco no cambia.
+function satUnir(id){
+  if(!_satPuedeUnir())return;
+  const emp=_satFacturas.emp, todas=_satDatos().filas.filter(x=>x.estado==='gasto');
+  const xs=todas.filter(x=>id!=null?x.f.id===id:_satSel.has(x.f.id)); if(!xs.length)return;
+  const ids=xs.map(x=>x.f.id), total=_satSuma(xs), usd=xs.some(x=>x.f.moneda&&x.f.moneda!=='GTQ');
+  const fin=Math.max(...xs.map(x=>_satDia(x.f.fecha))), ini=Math.min(...xs.map(x=>_satDia(x.f.fecha)));
+  const ya=m=>_satSuma(todas.filter(x=>x.pagoEstado==='pagado'&&x.pago.id===m.id&&!ids.includes(x.f.id)));
+  const actual=xs[0].f.mov_id;
+  // Primero los del monto justo (con lo ya unido), luego los de fecha más cercana.
+  const ms=_satSalidas(_satMovs(emp)).filter(m=>m.id===actual||(d=>d>=ini-15&&d<=fin+75)(_satDia(m.fecha)))
+    .map(m=>({m,ya:ya(m),d:Math.abs(_satDia(m.fecha)-fin)})).map(o=>({...o,justo:!o.m.usd&&!usd&&_satCent(o.m.monto)===_satCent(total+o.ya)}))
+    .sort((a,b)=>(b.justo-a.justo)||a.d-b.d||b.m.id-a.m.id);
+  if(!ms.length){ toast('No hay salidas de banco en esas fechas','Registrá primero el pago en Bancos y después volvé a unirlas',true); return; }
+  openMod(ids.length===1?'Unir a un pago · '+xs[0].doc:'Unir '+ids.length+' facturas a un pago',`
+    <p style="font-size:12.5px;color:var(--muted);line-height:1.5;margin-bottom:12px">${ids.length===1?escHtml(xs[0].f.nombre_emisor||''):ids.length+' facturas'} · <b>${ids.length===1?_satMonto(xs[0].f):money(total)}</b><br>Elegí el pago que ya está en Bancos. Varias facturas pueden ir al mismo pago. El movimiento de banco no cambia.</p>
+    <label for="sat-mov">Pago</label><select id="sat-mov"><option value="">Elegir…</option>${ms.map(({m,ya,justo})=>`<option value="${Number(m.id)}"${m.id===actual?' selected':''}>${justo?'★ ':''}${fdate(m.fecha)} · ${_satMovMonto(m)} · ${escHtml(m.concepto||'')}${m.beneficiario?' · '+escHtml(m.beneficiario):''}${ya?' · ya tiene '+money(ya):''}</option>`).join('')}</select>
+    <div id="sat-mov-info" style="font-size:12.5px;line-height:1.6;margin-top:12px"></div>
+    <p style="font-size:11.5px;color:var(--muted);line-height:1.5;margin:12px 0 0">★ El monto es justo. No salen sueldos, préstamos ni impuestos.</p>`,
+    async()=>{ const v=Number($('#sat-mov').value); if(!v){ toast('Elegí un pago',null,true); return; } if(await satUnirA(ids,v))closeMod(); });
+  const info=()=>{
+    const o=ms.find(z=>z.m.id===Number($('#sat-mov').value)), el=$('#sat-mov-info'); if(!o){ el.innerHTML=''; return; }
+    if(usd||o.m.usd){ el.innerHTML='Está en otra moneda: SEFE no compara los montos.'; return; }
+    const suma=(_satCent(total)+_satCent(o.ya))/100, dif=(_satCent(o.m.monto)-_satCent(suma))/100;
+    el.innerHTML=`Pago: <b>${money(o.m.monto)}</b><br>Facturas unidas: <b>${money(suma)}</b>${o.ya?` (${money(o.ya)} ya estaban)`:''}<br>`+(dif===0?'<b style="color:var(--ok)">✓ Cuadra exacto</b>':dif>0?`<b>Faltan ${money(dif)} por justificar</b>`:`<b style="color:var(--danger)">Las facturas se pasan por ${money(-dif)}</b>`);
+  };
+  $('#sat-mov').onchange=info; info();
+}
+window.satUnir=satUnir;
+async function satUnirA(ids,mov_id){
+  if(!_satPuedeUnir()||!_satFacturas)return false;
+  const emp=_satFacturas.emp, fs=_satFacturas.filas.filter(f=>ids.includes(f.id)), m=mov_id==null?null:_satMovs(emp).find(z=>z.id===mov_id);
+  if(!fs.length||(mov_id!=null&&!m))return false;
+  const {data,error}=await sb.from('sat_facturas').update({mov_id}).in('id',ids).select('id');
+  if(error||!data||!data.length){ toast('No se pudo guardar',escHtml(error?error.message:'No tenés permiso para cambiarlas'),true); return false; }
+  const ok=new Set(data.map(d=>d.id)); fs.forEach(f=>{ if(ok.has(f.id)){ f.mov_id=mov_id; _satSel.delete(f.id); } });
+  logAudit('Facturas SAT · pago de gasto',emp+' · '+fs.map(f=>f.serie+'-'+f.numero).join(', ')+' · '+(m?'movimiento '+m.id+(m.poliza?' (póliza '+m.poliza+')':''):'sin pago'));
+  if(ok.size<ids.length)toast('Solo se guardaron '+ok.size+' de '+ids.length,'Probá de nuevo con las que faltan',true);
+  else toast(m?'✓ '+(ids.length===1?'Factura unida':ids.length+' facturas unidas')+' al pago':'✓ Se quitó del pago',m?fdate(m.fecha)+' · '+escHtml(m.concepto||''):null);
+  _satRefrescar(); return true;
+}
+window.satUnirA=satUnirA;
+
 function _satFilasExcel(){
   const quitar=h=>_desHtml(h);
   const v=_satFilasTab(_satVista());
   if(_satTab==='sinsat')return v.map(c=>({Fecha:fdate(c.fecha),Compra:'CMP-'+padn(c.id),Proveedor:c.proveedorNombre||'','Factura anotada':c.docProv||'',Total:Number(c.total)||0}));
-  return v.map(x=>({Fecha:fdate(x.f.fecha),Proveedor:x.f.nombre_emisor||'',NIT:x.f.nit_emisor||'',Factura:x.doc,Tipo:x.f.tipo_dte||'',Grupo:SAT_GRUPOS[x.grupo]||'','Categoría':x.grupo==='gasto'?_satCatLbl(x.categoria):'',Moneda:x.f.moneda||'GTQ',Total:x.f.total==null?null:Number(x.f.total),IVA:x.f.iva==null||x.f.iva===''?null:Number(x.f.iva),'Total en SEFE':x.totalSefe,Estado:SAT_ESTADOS[x.estado][0],Detalle:quitar(_satDetalle(x))}));
+  return v.map(x=>({Fecha:fdate(x.f.fecha),Proveedor:x.f.nombre_emisor||'',NIT:x.f.nit_emisor||'',Factura:x.doc,Tipo:x.f.tipo_dte||'',Grupo:SAT_GRUPOS[x.grupo]||'','Categoría':x.grupo==='gasto'?_satCatLbl(x.categoria):'',Moneda:x.f.moneda||'GTQ',Total:x.f.total==null?null:Number(x.f.total),IVA:x.f.iva==null||x.f.iva===''?null:Number(x.f.iva),'Total en SEFE':x.totalSefe,Estado:_satEst(x)[0],Detalle:quitar(_satDetalle(x))}));
 }
 function _desHtml(h){ return String(h||'').replace(/<br>/g,' · ').replace(/<[^>]+>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&amp;/g,'&'); }
 async function satExcel(){

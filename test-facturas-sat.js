@@ -43,8 +43,8 @@ const ok = (t, c, e) => { n++; if (!c) fallos++; console.log((c ? '  ✓ ' : '  
     proveedores = [{ id: 41, nombre: 'Papelera', diasCredito: 30, empresa: 'SEFE' }]; movimientosBanco = []; cuentasBanco = [];
     compras = [c(901, { total: 1400.5, docProv: '4179e18c-547636729' }), c(902, { total: 200, facturada: false }), c(903, { total: 7, docProv: 'CCCCCCCC-1', empresa: 'LAML' })];
     sb.from = tabla => { const q = { select: () => q, eq: (k, v) => { q[k] = v; return q; }, order: () => q, limit: () => q,
-      upsert: (d, o) => { window._esc.push(['upsert', tabla, d, o]); return q; }, update: d => { window._esc.push(['update', tabla, d]); return q; },
-      then: a => Promise.resolve({ data: tabla === 'sat_facturas' && (q.empresa === 'SEFE' || q.id) ? filas : [] }).then(a) }; return q; };
+      upsert: (d, o) => { window._esc.push(['upsert', tabla, d, o]); return q; }, update: d => { q._u = ['update', tabla, d]; window._esc.push(q._u); return q; }, in: (k, v) => { q._in = v; if (q._u) q._u.push(v); return q; },
+      then: a => Promise.resolve({ data: q._in ? q._in.map(id => ({ id })) : tabla === 'sat_facturas' && (q.empresa === 'SEFE' || q.id) ? filas : [] }).then(a) }; return q; };
     sb.auth.getSession = async () => ({ data: { session: { access_token: 'tok' } } });
     currentRole = 'admin'; currentUser = 'Prueba'; empresaActiva = 'SEFE';
     document.querySelectorAll('.login,#login,#login-screen').forEach(x => { x.style.display = 'none'; });
@@ -91,7 +91,28 @@ const ok = (t, c, e) => { n++; if (!c) fallos++; console.log((c ? '  ✓ ' : '  
   if (FOTO) { await p.waitForTimeout(4600); await (await p.$('#sat-tabla')).screenshot({ path: FOTO.replace('.png', '-gastos.png') }); }
   await p.click('#sat-tabla button[aria-pressed]:has-text("Seguros")');
   ok('tocar una categoría filtra la tabla y el Excel', await p.evaluate(() => { const x = _satFilasExcel(); return x.length === 1 && x[0]['Categoría'] === 'Seguros' && document.querySelectorAll('#sat-tabla tbody tr').length === 1; }));
-  await p.evaluate(async () => { satCat('seguros'); await satSoloEsta(5, ''); satTab('revisar'); });
+  await p.evaluate(() => { satCat('seguros'); cuentasBanco = [{ id: 1, moneda: 'GTQ' }, { id: 2, moneda: 'USD' }]; const m = (id, o) => ({ id, tipo: 'salida', origen: 'manual', cuentaId: 1, empresa: 'SEFE', fecha: '2026-12-18', categoria: 'viaticos', concepto: 'PAGO <b>VARIOS</b>', ...o });
+    movimientosBanco = [m(71, { monto: 1000, beneficiario: 'Ana' }), m(72, { monto: 950, categoria: 'planilla', concepto: 'SUELDO' }), m(73, { monto: 950, cuentaId: 2, concepto: 'EN DOLARES' }), m(74, { monto: 50, concepto: 'JUSTO' }), m(75, { monto: 950, empresa: 'LAML', concepto: 'DE LAML' })]; window._esc.length = 0; satTab('gastos'); });
+  ok('gastos: dice cuál tiene posible pago y cuál no', /Posible pago \(1\)/.test(await txt()) && /Sin pago identificado \(1\)/.test(await txt()), await txt());
+  for (const i of [0, 1]) await p.locator('#sat-tabla tbody input[type=checkbox]').nth(i).check();
+  ok('marcadas: muestra cuánto suman', /2 facturas · Q ?950\.00/.test(await p.innerText('#sat-barra')));
+  if (FOTO) await (await p.$('#sat-tabla')).screenshot({ path: FOTO.replace('.png', '-pagos.png') });
+  await p.click('#sat-barra >> text=Unir a un pago'); await p.waitForSelector('#sat-mov');
+  const ops = await p.innerText('#sat-mov');
+  ok('elegir pago: sin sueldos ni pagos de la otra empresa', !/SUELDO|LAML/.test(ops) && /PAGO <b>VARIOS<\/b>/.test(ops) && /USD 950\.00/.test(ops), ops);
+  await p.selectOption('#sat-mov', '73');
+  ok('un pago en dólares no se compara', /otra moneda/.test(await p.innerText('#sat-mov-info')));
+  await p.selectOption('#sat-mov', '71');
+  ok('dice cuánto falta por justificar', /Faltan Q ?50\.00/.test(await p.innerText('#sat-mov-info')));
+  if (FOTO) await (await p.$('#ov.show .modal, #ov.show > div')).screenshot({ path: FOTO.replace('.png', '-unir.png') });
+  await p.click('#m-save'); await p.waitForTimeout(400);
+  ok('une las dos al mismo pago y no toca el banco', await p.evaluate(() => window._esc.length === 1 && window._esc[0][1] === 'sat_facturas' && JSON.stringify(window._esc[0][2]) === '{"mov_id":71}' && window._esc[0][3].length === 2 && _satDatos().filas.filter(x => x.pagoEstado === 'pagado').length === 2 && movimientosBanco.length === 5) && /Pagado \(2\)/.test(await txt()), await txt());
+  await p.click('#sat-tabla >> text=Quitar del pago >> nth=0'); await p.waitForTimeout(300);
+  ok('se puede quitar', /Pagado \(1\)/.test(await txt()));
+  await p.click('#sat-tabla button[aria-pressed]:has-text("Pagado (1)")');
+  ok('el filtro por pago deja solo esas, también en el Excel', await p.evaluate(() => { const x = _satFilasExcel(); return x.length === 1 && x[0].Estado === 'Pagado'; }));
+  ok('sin permiso de Bancos no puede unir', await p.evaluate(() => { satPago(''); const o = tienePermiso; tienePermiso = v => v !== 'bancos' && o(v); _satRefrescar(); const h = document.getElementById('sat-tabla').innerHTML; tienePermiso = o; return !/satUnir|satMarcar/.test(h) && /Pagado/.test(h); }));
+  await p.evaluate(async () => { _satFacturas.filas.forEach(f => { f.mov_id = null; }); movimientosBanco = []; await satSoloEsta(5, ''); satTab('revisar'); });
   ok('igual que el proveedor: la factura vuelve a seguirlo', await p.evaluate(() => _satFila(5).f.grupo === null && _satFila(5).estado === 'falta'));
   ok('Excel: filas con el estado y sin HTML', await p.evaluate(() => { const x = _satFilasExcel()[0]; return x.IVA === 10.5 && x.Estado === 'Monto distinto' && !/<a|&lt;/.test(x.Detalle); }));
   await p.click('button:has-text("Todas (")');

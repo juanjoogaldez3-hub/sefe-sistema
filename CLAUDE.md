@@ -167,7 +167,9 @@ no existe no rompe nada) y encender la función con el SQL después.
 - **Cruce**: `js/app-17.js` (`satCruzar()`, función pura; reglas en
   `test-sat-cruce.js`). Solo guarda el grupo del proveedor y el vínculo con la
   compra; compras y pagos se registran en sus pantallas de siempre. En los
-  gastos, el pago de banco es una sugerencia por monto y fecha, no se guarda.
+  gastos, el pago de banco se sugiere por monto y fecha, y se confirma uniendo
+  una o varias facturas a la salida (`sat_facturas.mov_id`; solo quien ve
+  Bancos, y sin mostrar sueldos ni préstamos).
   Los montos se comparan exactos, al centavo, sin margen de redondeo.
   Los gastos llevan categoría (`SAT_CATEGORIAS`), por proveedor o, si vende de
   todo, solo en una factura (`sat_facturas.grupo` + `categoria`).
