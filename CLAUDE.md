@@ -165,6 +165,7 @@ no existe no rompe nada) y encender la función con el SQL después.
   `test-sat-cruce.js`). Solo guarda el grupo del proveedor y el vínculo con la
   compra; compras y pagos se registran en sus pantallas de siempre. En los
   gastos, el pago de banco es una sugerencia por monto y fecha, no se guarda.
+  Los montos se comparan exactos, al centavo, sin margen de redondeo.
 - **Falta**: conectar SEFE y LAML (Juanjo consigue los accesos), revisar el
   cruce con facturas reales, el detalle de productos (viene solo en el XML) y
   la descarga de cada noche.

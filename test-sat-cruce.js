@@ -15,7 +15,9 @@ let f, r;
 
 f = F(); r = uno(f, [C({ docProv: ' ' + doc(f).toLowerCase().replace('-', ' - ') })]);
 ok('mismo número y monto → cuadra (sin importar espacios ni minúsculas)', r.estado === 'cuadra' && r.grupo === 'mercaderia', r);
-f = F(); ok('diferencia de centavos → cuadra', uno(f, [C({ docProv: doc(f), total: 100.3 })]).estado === 'cuadra');
+f = F(); r = uno(f, [C({ docProv: doc(f), total: 100.01 })]);
+ok('un centavo de diferencia → monto distinto', r.estado === 'monto' && r.diferencia === 0.01, r);
+f = F({ total: 0.3 }); ok('exacto aunque la suma tenga decimales sueltos (0.1 + 0.2)', uno(f, [C({ docProv: doc(f), total: 0.1 }), C({ docProv: doc(f), total: 0.2 })]).estado === 'cuadra');
 f = F(); r = uno(f, [C({ docProv: doc(f), total: 90 })]);
 ok('otro monto → monto distinto, con la diferencia', r.estado === 'monto' && r.diferencia === -10, r);
 f = F(); ok('factura repartida en 2 compras → se suman', uno(f, [C({ docProv: doc(f), total: 60 }), C({ docProv: doc(f), total: 40 })]).estado === 'cuadra');
