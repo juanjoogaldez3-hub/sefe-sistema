@@ -14,6 +14,25 @@ const SAT_GRUPOS={mercaderia:'Mercadería',gasto:'Gasto',ajena:'No es del negoci
 // Qué clase de gasto es. Se guarda la clave (columna `categoria`); para agregar
 // una, basta con sumarla aquí.
 const SAT_CATEGORIAS={gasolina:'Gasolina',celulares:'Celulares e internet',oficina:'Insumos de oficina',servicios:'Luz, agua y servicios',vehiculos:'Renta de vehículos',alquiler:'Alquiler',seguros:'Seguros',profesionales:'Contabilidad y servicios profesionales',medicos:'Gastos médicos',mantenimiento:'Mantenimiento y herramientas',comida:'Comida y atenciones',parqueos:'Parqueos',fletes:'Fletes',publicidad:'Publicidad',otros:'Otros gastos'};
+// Color e ícono (trazos de un SVG de 24×24) de cada categoría.
+const SAT_CAT_ESTILO={
+  gasolina:['#C2571A','<path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M7 7h4v4H7zM14 12h2a2 2 0 0 1 2 2v3a1.5 1.5 0 0 0 3 0V9l-3-3"/>'],
+  celulares:['#2F6FB3','<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>'],
+  oficina:['#7A5AB5','<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>'],
+  servicios:['#A87900','<path d="M13 2.5L5 13.5h6l-1 8 8-11h-6z"/>'],
+  vehiculos:['#0F7C80','<path d="M3 16v-4l2.5-6h13L21 12v4zM3 12h18M5 16v2.5M19 16v2.5M7 14h.5M16.5 14h.5"/>'],
+  alquiler:['#3E7A2E','<path d="M3 21V9l9-6 9 6v12M7 21v-8h10v8M7 17h10"/>'],
+  seguros:['#24508F','<path d="M12 2.5l8 3v6c0 5-3.5 8.500-8 10-4.500-1.500-8-5-8-10v-6zM8.500 12l2.500 2.500 4.500-5"/>'],
+  profesionales:['#5B6470','<rect x="5" y="2.500" width="14" height="19" rx="2"/><path d="M8.500 6.500h7v3h-7zM9 13.500h.01M12 13.500h.01M15 13.500h.01M9 17.500h.01M12 17.500h.01M15 17.500h.01"/>'],
+  medicos:['#C0394B','<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>'],
+  mantenimiento:['#8A5A33','<path d="M20 6.500a5 5 0 0 1-6.500 6L6.500 19.500a2.100 2.100 0 0 1-3-3L10.500 9.500a5 5 0 0 1 6-6.500l-3 3 .5 3 3 .5z"/>'],
+  comida:['#B8437E','<path d="M6 3v5a2.500 2.500 0 0 0 5 0V3M8.500 3v18M17 14V3c-2 1-3.500 4-3.500 7.500V14zM17 14v7"/>'],
+  parqueos:['#4454B0','<path d="M8 20V4h5.500a4.500 4.500 0 0 1 0 9H8"/>'],
+  fletes:['#6B7A12','<path d="M2 17V6h12v11M14 10h4l4 4v3h-2M9 17h6M2 17h1"/><circle cx="6" cy="17.500" r="2.200"/><circle cx="17.500" cy="17.500" r="2.200"/>'],
+  publicidad:['#A03FA8','<path d="M4 10v4h3l9 5V5l-9 5zM19 9.500a4 4 0 0 1 0 5M8 14l1.500 6"/>'],
+  otros:['#77705F','<path d="M3 12V4h8l10 10-8 8zM7.500 8.500h.01"/>'],
+  '-':['#8B8F84','<circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.300-1 .8-1 1.700M12 17h.01"/>'],
+};
 const _satCatLbl=k=>k?(SAT_CATEGORIAS[k]||k):'Sin categoría';
 const SAT_ESTADOS={
   anulada_viva:['Anulada en la SAT','var(--danger)','La SAT la tiene anulada, pero en SEFE la compra sigue vigente'],
@@ -169,8 +188,12 @@ function _satResumenGastos(gastos){
   const g={}; gastos.forEach(x=>{ const o=g[x.categoria||'-']||(g[x.categoria||'-']={n:0,t:0}); o.n++; if(!x.f.moneda||x.f.moneda==='GTQ')o.t+=_satCent(x.f.total); });
   if(_satCat&&!g[_satCat])g[_satCat]={n:0,t:0};
   const total=Object.values(g).reduce((s,o)=>s+o.t,0);
-  return `<div style="display:flex;flex-wrap:wrap;gap:8px;margin:0 0 6px">${Object.entries(g).sort((a,b)=>b[1].t-a[1].t).map(([k,o])=>`<button onclick="satCat('${escHtml(k)}')" aria-pressed="${_satCat===k}" style="text-align:left;cursor:pointer;font:inherit;color:inherit;border:1px solid ${_satCat===k?'var(--green)':'var(--line-strong)'};background:${_satCat===k?'var(--green-soft,#EDF3DD)':'transparent'};border-radius:10px;padding:8px 12px"><span style="display:block;font-size:11.5px;color:var(--muted)">${escHtml(k==='-'?'Sin categoría':_satCatLbl(k))} · ${o.n}</span><b style="font-size:14px">${money(o.t/100)}</b></button>`).join('')}</div>
-    <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Total en gastos: <b>${money(total/100)}</b>. Tocá una categoría para ver solo esas facturas.</p>`;
+  const lista=Object.entries(g).sort((a,b)=>b[1].t-a[1].t), est=k=>SAT_CAT_ESTILO[k]||SAT_CAT_ESTILO['-'], nom=k=>k==='-'?'Sin categoría':_satCatLbl(k);
+  const pct=o=>{ const p=total>0?o.t/total*100:0; return p>0&&p<1?'<1%':Math.round(p)+'%'; };
+  return `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin:4px 0 8px"><span style="font-size:13px;color:var(--muted)">Total en gastos: <b style="font-size:20px;color:var(--ink);margin-left:4px">${money(total/100)}</b></span><span style="font-size:12px;color:var(--muted)">${_satCat?`Viendo solo ${escHtml(nom(_satCat))} · <a href="javascript:satCat('${escHtml(_satCat)}')" style="color:var(--info,#2B5C8A);font-weight:600">Ver todas</a>`:'Tocá una categoría para ver solo esas facturas'}</span></div>
+    <div aria-hidden="true" style="display:flex;gap:2px;height:10px;border-radius:6px;overflow:hidden;margin:0 0 12px">${lista.filter(([,o])=>o.t>0).map(([k,o])=>`<span title="${escHtml(nom(k))} · ${pct(o)}" style="flex:${o.t} 0 0;min-width:3px;background:${est(k)[0]};opacity:${_satCat&&_satCat!==k?.25:1}"></span>`).join('')}</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(140px,36vw,205px),1fr));gap:10px;margin:0 0 16px">${lista.map(([k,o])=>{ const [c,ico]=est(k), on=_satCat===k;
+      return `<button onclick="satCat('${escHtml(k)}')" aria-pressed="${on}" style="display:flex;flex-wrap:wrap;gap:8px 11px;align-items:center;text-align:left;cursor:pointer;font:inherit;color:inherit;border:1px solid ${on?c:c+'33'};box-shadow:${on?'0 0 0 1px '+c:'none'};background:${c+(on?'24':'0F')};border-radius:12px;padding:10px 12px;min-width:0"><span style="flex:0 0 38px;height:38px;border-radius:10px;background:${c};display:flex;align-items:center;justify-content:center"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ico}</svg></span><span style="min-width:0;flex:1 1 104px"><span style="display:block;font-size:12px;line-height:1.25">${escHtml(nom(k))}</span><b style="display:block;font-size:15.5px;margin:2px 0 1px;white-space:nowrap">${money(o.t/100)}</b><span style="display:block;font-size:11.5px;color:var(--muted)">${o.n} factura${o.n===1?'':'s'} · ${pct(o)}</span></span></button>`; }).join('')}</div>`;
 }
 function _satTablaHTML(){
   if(!_satFacturas)return '<div class="empty">Cargando…</div>';

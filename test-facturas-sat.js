@@ -87,9 +87,9 @@ const ok = (t, c, e) => { n++; if (!c) fallos++; console.log((c ? '  ✓ ' : '  
   await p.waitForSelector('#m-body select'); await p.selectOption('#m-body select', 'gasto:oficina'); await p.waitForTimeout(200); await p.evaluate(() => closeMod());
   ok('una sola factura: cambia esa y no el proveedor', await p.evaluate(() => { const e = window._esc; return e.length === 1 && e[0][1] === 'sat_facturas' && JSON.stringify(e[0][2]) === '{"grupo":"gasto","categoria":"oficina"}' && _satFila(5).categoria === 'oficina' && _satFila(3).grupo !== 'gasto'; }));
   await p.click('button:has-text("Gastos (")');
-  ok('gastos: resumen por categoría con su total', /Seguros · 1\s*Q ?50\.00/.test(await txt()) && /Insumos de oficina · 1\s*Q ?900\.00/.test(await txt()) && /Total en gastos: Q ?950\.00/.test(await txt()), await txt());
+  ok('gastos: resumen por categoría con su total', /Seguros\s*Q ?50\.00\s*1 factura · 5%/.test(await txt()) && /Insumos de oficina\s*Q ?900\.00\s*1 factura · 95%/.test(await txt()) && /Total en gastos: Q ?950\.00/.test(await txt()), await txt());
   if (FOTO) { await p.waitForTimeout(4600); await (await p.$('#sat-tabla')).screenshot({ path: FOTO.replace('.png', '-gastos.png') }); }
-  await p.click('button:has-text("Seguros · 1")');
+  await p.click('#sat-tabla button[aria-pressed]:has-text("Seguros")');
   ok('tocar una categoría filtra la tabla y el Excel', await p.evaluate(() => { const x = _satFilasExcel(); return x.length === 1 && x[0]['Categoría'] === 'Seguros' && document.querySelectorAll('#sat-tabla tbody tr').length === 1; }));
   await p.evaluate(async () => { satCat('seguros'); await satSoloEsta(5, ''); satTab('revisar'); });
   ok('igual que el proveedor: la factura vuelve a seguirlo', await p.evaluate(() => _satFila(5).f.grupo === null && _satFila(5).estado === 'falta'));
