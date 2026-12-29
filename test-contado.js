@@ -14,7 +14,9 @@
 // ============================================================
 
 const fs = require('fs'), vm = require('vm');
-const src = require('./test-fuente');
+// Lee el código REAL (no test-fuente.js, que es una copia vieja): el 8-12-2026
+// se coló aquí un error que esta prueba no vio por mirar la copia.
+const src = fs.readFileSync(require('path').join(__dirname, 'js', 'app-6.js'), 'utf8');
 
 let fallos = 0, pruebas = 0;
 const ok = (t, c, e) => { pruebas++; console.log((c ? '  ✓ ' : '  ✗ ') + t + (c ? '' : '  → ' + e)); if (!c) fallos++; };
@@ -43,7 +45,7 @@ const ctx = {
   // datos
   compras: [{ id: 7, total: 1500, proveedorId: 1, proveedorNombre: 'PROVEEDOR X' }],
   proveedores: [{ id: 1, diasCredito: 0 }],
-  currentUser: 'Tester',
+  currentUser: 'Tester', empresaParaNuevo: () => 'SEFE',
   // helpers de UI que no importan acá
   padn: n => String(n), money: n => 'Q' + n, fechaHoyGT: () => '2026-08-19',
   cuentasActivasBanco: () => [{ id: 4, nombre: 'Bi Monetaria' }],
