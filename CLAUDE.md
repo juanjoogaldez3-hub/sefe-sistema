@@ -179,8 +179,16 @@ no existe no rompe nada) y encender la función con el SQL después.
   `/api/sat/detalle` baja el XML de esa sola factura y lo guarda en
   `sat_facturas.detalle` (`{items:[…]}`); la segunda vez sale de la base. Si la
   SAT no lo entrega, espera 10 minutos y la conexión sigue activa.
-- **Falta**: conectar LAML y llenar las compras desde el detalle (reconocer el
-  producto por SKU o nombre del proveedor).
+  Comprobado con la SAT real (29-12-2026): 3 facturas, sin captcha.
+- **Falta**: conectar LAML.
+- **Crear compra desde la factura (pendiente; Juanjo lo dejó para después,
+  29-12-2026)**: que "Crear compra" llene productos, cantidades y costos con
+  `sat_facturas.detalle`. Plan: buscar por `sku_proveedor`, luego por
+  `nombre_proveedor` dentro de ese proveedor (ojo: a veces trae el nombre de la
+  empresa y no el del producto); si no, sugerir parecidos y que él elija;
+  recordar lo elegido en una tabla nueva por proveedor, con la conversión
+  caja/unidad (migración: pedir su OK). Nada entra a inventario sin que
+  confirme. Antes, ver el detalle de facturas reales de mercadería.
 
 ## Pendientes conocidos
 
