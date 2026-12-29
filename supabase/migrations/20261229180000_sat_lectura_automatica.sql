@@ -1,7 +1,7 @@
 -- ============================================================
 -- SEFE · Facturas SAT: lectura automática 3 veces al día
 -- ============================================================
--- Lunes a viernes 7:00, 12:00 y 16:00 de Guatemala (horario laboral). La base crea un pase de un solo uso
+-- Lunes a viernes 7:00, 12:00 y 15:00 de Guatemala (horario laboral). La base crea un pase de un solo uso
 -- (vence a los 15 minutos) y se lo manda al backend, que entra a la SAT.
 -- Si ninguna empresa está conectada, no llama a nadie.
 --   sat_turnos  un pase por lectura. SOLO la usa el backend: RLS activo, SIN
@@ -45,8 +45,8 @@ begin
     if exists (select 1 from cron.job where jobname = 'sefe_sat_lectura') then
       perform cron.unschedule('sefe_sat_lectura');
     end if;
-    -- UTC: 13:00 = 7:00, 18:00 = 12:00 y 22:00 = 16:00 de Guatemala, lunes a viernes
-    perform cron.schedule('sefe_sat_lectura', '0 13,18,22 * * 1-5', 'select public.sefe_sat_turno();');
+    -- UTC: 13:00 = 7:00, 18:00 = 12:00 y 21:00 = 15:00 de Guatemala, lunes a viernes
+    perform cron.schedule('sefe_sat_lectura', '0 13,18,21 * * 1-5', 'select public.sefe_sat_turno();');
   else
     raise notice 'Faltan pg_cron o pg_net: activá las extensiones y volvé a correr esta migración.';
   end if;
