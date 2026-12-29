@@ -208,9 +208,30 @@ function _satUrlOficial(f){
   if(!f.uuid||!f.nit_emisor||!f.nit_receptor||f.total==null)return '';
   return 'https://felpub.c.sat.gob.gt/verificador-web/publico/vistas/verificacionDte.jsf?'+new URLSearchParams({tipo:'autorizacion',numero:f.uuid,emisor:f.nit_emisor,receptor:f.nit_receptor,monto:Number(f.total).toFixed(2)});
 }
+// Lo que cobró el proveedor. Viene en el XML, que se pide a la SAT una sola vez
+// por factura (cada pedido cuenta para el límite que activa el captcha).
+let _satTrayendo=null, _satVista_id=null;
+function _satProductosHTML(id,f){
+  const its=f.detalle&&f.detalle.items, n=v=>v==null?'—':Number(v).toLocaleString('es-GT',{maximumFractionDigits:4}), m=v=>v==null?'—':_satMonto({total:v,moneda:f.moneda});
+  if(its)return its.map(i=>`<div style="display:flex;gap:12px;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px"><div style="min-width:0;flex:1;overflow-wrap:anywhere">${escHtml(i.descripcion||'Sin descripción')}<div style="font-size:12px;color:var(--muted);margin-top:2px">${n(i.cantidad)}${i.unidad?' '+escHtml(i.unidad):''} × ${m(i.precio)}${i.descuento?' · descuento '+m(i.descuento):''}${i.servicio?' · servicio':''}</div></div><b style="white-space:nowrap">${m(i.total)}</b></div>`).join('')+'<p style="font-size:11.5px;color:var(--muted);margin:5px 0 0">Precios con IVA, como vienen en la factura.</p>';
+  if(soloLectura())return '<p style="font-size:12.5px;color:var(--muted);margin:4px 0 0">Todavía no se ha traído el detalle.</p>';
+  return `<button class="btn btn-ghost btn-sm" id="sat-traer" ${_satTrayendo?'disabled':''} onclick="satTraerDetalle(${Number(id)})">${_satTrayendo===id?'Consultando la SAT…':'Traer detalle'}</button><p id="sat-traer-msg" style="font-size:12px;color:var(--muted);line-height:1.5;margin:6px 0 0">${_satTrayendo===id?'Puede tardar un minuto.':'SEFE lo pide a la SAT y lo deja guardado.'}</p>`;
+}
+async function satTraerDetalle(id){
+  if(_satTrayendo||soloLectura())return;
+  const abierta=()=>_satVista_id===id&&document.getElementById('sat-productos')&&$('#ov').classList.contains('show');
+  const f={moneda:(_satFila(id)||{f:{}}).f.moneda}, pinta=()=>{ if(abierta())document.getElementById('sat-productos').innerHTML=_satProductosHTML(id,f); };
+  _satTrayendo=id; pinta();
+  let fallo='';
+  try{ const r=await _satPedir('detalle',{id}); if(r.ok&&r.detalle)f.detalle=r.detalle; else fallo=r.error||'La SAT no entregó el detalle.'; }
+  catch(e){ fallo=e.message; }
+  _satTrayendo=null; pinta();
+  if(fallo){ const p=abierta()&&document.getElementById('sat-traer-msg'); if(p){ p.textContent=fallo; p.style.color='var(--danger)'; } else toast('No se pudo traer el detalle',escHtml(fallo),true); }
+}
+window.satTraerDetalle=satTraerDetalle;
 async function satVer(id){
   const x=_satFila(id); if(!x)return;
-  const {data,error}=await sb.from('sat_facturas').select('id,uuid,nit_receptor,leida,crudo').eq('id',id).limit(1);
+  const {data,error}=await sb.from('sat_facturas').select('id,uuid,nit_receptor,leida,crudo,detalle').eq('id',id).limit(1);
   const d=(data||[]).find(z=>z.id===id);
   if(error||!d){ toast('No se pudo abrir la factura',escHtml(error?error.message:'No tenés permiso para verla'),true); return; }
   const f={...x.f,...d}, c=f.crudo||{}, e=SAT_ESTADOS[x.estado], num=v=>parseFloat(String(v==null?'':v).replace(/,/g,''))||0;
@@ -221,6 +242,7 @@ async function satVer(id){
   const comp=x.compras.map(o=>`<div style="margin-top:8px;font-size:12.5px"><b>${_satCompraLink(o)}</b> · ${fdate(o.fecha)} · ${money(o.total)}
     ${(o.items||[]).length?`<ul style="margin:5px 0 0;padding-left:18px;color:var(--muted);line-height:1.5">${o.items.map(i=>`<li>${Number(i.cantidad)||0} × ${escHtml(i.nombre||i.nombreProveedor||'')}</li>`).join('')}</ul>`:''}</div>`).join('');
   const url=_satUrlOficial(f), sec=s=>`<h4 style="margin:16px 0 4px;font-size:13px">${s}</h4>`;
+  _satVista_id=id;
   openMod('Factura '+x.doc,`
     <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap">
       <div style="min-width:0;flex:1 1 200px"><b style="font-size:15px">${t(f.nombre_emisor)||'—'}</b><div style="font-size:12px;color:var(--muted)">NIT ${t(f.nit_emisor)||'—'}</div></div>
@@ -229,12 +251,13 @@ async function satVer(id){
     ${fila('Tipo',t(SAT_TIPOS[f.tipo_dte]||f.tipo_dte))}${fila('Emisión',fdate(f.fecha)+(hora?' · '+hora:''))}${f.anulada&&c.fechaAnulacion?fila('Anulación',fdate(String(c.fechaAnulacion).slice(0,10))):''}
     ${fila('Serie y número',t(x.doc))}${fila('Autorización',t(f.uuid))}${fila('Establecimiento',t(c.nombreEstablecimiento))}
     ${fila('A nombre de',t([c.nombreReceptor,f.nit_receptor&&'NIT '+f.nit_receptor].filter(Boolean).join(' · ')))}${fila('Certificador',t(c.nombreCertificador))}
+    ${sec('Productos que cobró el proveedor')}<div id="sat-productos">${_satProductosHTML(id,f)}</div>
     ${sec('Montos')}
     ${fila('IVA',iva?m(iva):'')}${imp}${fila('Total','<b>'+_satMonto(f)+'</b>')}
     ${sec('En SEFE')}
     <div style="font-size:12.5px;line-height:1.5"><b style="color:${e[1]}">${e[0]}</b><div style="color:var(--muted)">${_satDetalle(x)}</div></div>${comp}
     ${soloLectura()?'':`${sec('Clasificación de esta factura')}<select aria-label="Clasificación solo de esta factura" onchange="satSoloEsta(${Number(id)},this.value)" style="font-size:12.5px"><option value="">Igual que el proveedor</option>${x.f.grupo?_satOpciones(x):_satOpciones({grupo:null}).replace('<option value="">Elegir…</option>','')}</select><p style="font-size:11.5px;color:var(--muted);margin:4px 0 0">Cambia solo esta factura. Sirve para proveedores que venden de todo.</p>`}
-    <p style="font-size:12px;color:var(--muted);line-height:1.5;margin:14px 0 0">La lista de la SAT no trae los productos.${url?` <a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer" style="color:var(--info,#2B5C8A);font-weight:600">Abrir en la página de la SAT</a>`:''}</p>`,null);
+    <p style="font-size:12px;color:var(--muted);line-height:1.5;margin:14px 0 0">${url?`<a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer" style="color:var(--info,#2B5C8A);font-weight:600">Abrir en la página de la SAT</a>`:''}</p>`,null);
   $('#m-save').style.display='none';
 }
 window.satVer=satVer;

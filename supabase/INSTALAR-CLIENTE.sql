@@ -7,7 +7,7 @@
 --
 -- QUÉ ES: todo lo que necesita la base de un cliente nuevo, en
 -- una sola pegada. Tablas, seguridad (RLS capa 1 y 2), índices y
--- secuencias. Reemplaza correr las 58 migraciones una por una.
+-- secuencias. Reemplaza correr las 59 migraciones una por una.
 --
 -- CÓMO SE USA (una sola vez, en la base NUEVA y VACÍA del cliente):
 --   1. Crear el proyecto en Supabase (queda vacío).
@@ -16,7 +16,7 @@
 --   4. Al final deben verse las tablas creadas, sin errores.
 --
 -- Es idempotente: si se corre de más, no rompe nada.
--- Incluye 58 migraciones, en este orden:
+-- Incluye 59 migraciones, en este orden:
 --   01. 20260101000000_baseline_esquema.sql
 --   02. 20260805000000_base_historico.sql
 --   03. 20260812024415_realtime.sql
@@ -75,6 +75,7 @@
 --   56. 20261229180000_sat_lectura_automatica.sql
 --   57. 20261229190000_sat_solo_roles_autorizados.sql
 --   58. 20261229200000_sat_categorias_gasto.sql
+--   59. 20261229210000_sat_detalle_factura.sql
 -- ============================================================
 
 
@@ -4308,4 +4309,14 @@ alter policy sefe_editar on public.sat_proveedores
 alter table public.sat_proveedores add column if not exists categoria text;
 alter table public.sat_facturas    add column if not exists categoria text;
 grant update (categoria) on public.sat_facturas to authenticated;
+
+
+-- ╔══════════════════════════════════════════════════════════╗
+-- ║  20261229210000_sat_detalle_factura.sql                  ║
+-- ╚══════════════════════════════════════════════════════════╝
+
+-- Productos de cada factura de la SAT, sacados de su XML (botón "Traer
+-- detalle" en Facturas SAT). Lo escribe solo el backend (/api/sat/detalle);
+-- el navegador lo lee con las políticas que ya tiene la tabla.
+alter table public.sat_facturas add column if not exists detalle jsonb;
 
