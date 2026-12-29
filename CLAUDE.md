@@ -169,7 +169,8 @@ no existe no rompe nada) y encender la función con el SQL después.
   compra; compras y pagos se registran en sus pantallas de siempre. En los
   gastos, el pago de banco se sugiere por monto y fecha, y se confirma uniendo
   una o varias facturas a la salida (`sat_facturas.mov_id`; solo quien ve
-  Bancos, y sin mostrar sueldos ni préstamos).
+  Bancos, y sin mostrar sueldos ni préstamos). "Registrar pago" (`satPagar`)
+  crea esa salida con `registrarMovimientoBanco` y las une.
   Los montos se comparan exactos, al centavo, sin margen de redondeo.
   Los gastos llevan categoría (`SAT_CATEGORIAS`), por proveedor o, si vende de
   todo, solo en una factura (`sat_facturas.grupo` + `categoria`).

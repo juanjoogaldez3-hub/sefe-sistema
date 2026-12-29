@@ -185,7 +185,7 @@ function _satAcciones(x){
   if(soloLectura())return '';
   const b=(t,fn,cls)=>`<button class="btn ${cls||'btn-ghost'} btn-sm" onclick="${fn}">${t}</button>`, id=Number(x.f.id), s=x.sugerida;
   if(x.estado==='falta')return (s&&!s.facturada&&!s.especial&&s.estadoRecepcion==='recibida'?b('Registrar en CMP-'+padn(s.id),`satRegistrar(${id},${Number(s.id)})`,'btn-primary'):s||!tienePermiso('nuevacompra')?'':b('Crear compra',`satCrearCompra(${id})`,'btn-primary'))+' '+b('Vincular',`satVincular(${id})`);
-  if(x.estado==='gasto')return !_satPuedeUnir()?'':x.pagoEstado==='pagado'?b('Quitar del pago',`satUnirA([${id}],null)`):(x.pagoEstado==='posible'?b('Confirmar pago',`satUnirA([${id}],${Number(x.pago.id)})`,'btn-primary')+' ':'')+b('Unir a un pago',`satUnir(${id})`);
+  if(x.estado==='gasto')return !_satPuedeUnir()?'':x.pagoEstado==='pagado'?b('Quitar del pago',`satUnirA([${id}],null)`):(x.pagoEstado==='posible'?b('Confirmar pago',`satUnirA([${id}],${Number(x.pago.id)})`,'btn-primary')+' ':'')+b('Unir a un pago',`satUnir(${id})`)+(x.pagoEstado==='sin'&&!_satUsd(x)?' '+b('Registrar pago',`satPagar(${id})`):'');
   if(x.f.compra_id!=null||x.estado==='monto')return b('Vincular',`satVincular(${id})`);
   return '';
 }
@@ -209,8 +209,9 @@ function _satBarraPagos(v){
   const g=_satDeCat(v), n=k=>g.filter(x=>x.pagoEstado===k).length, sel=v.gastos.filter(x=>_satSel.has(x.f.id));
   const chip=(k,l,c)=>`<button onclick="satPago('${k}')" aria-pressed="${_satPago===k}" style="cursor:pointer;font:inherit;font-size:12.5px;border-radius:99px;padding:5px 13px;border:1px solid ${_satPago===k?'var(--green)':'var(--line-strong)'};background:${_satPago===k?'var(--green)':'transparent'};color:${_satPago===k?'#fff':'inherit'}">${l} (${c})</button>`;
   return `<div style="display:flex;gap:7px;flex-wrap:wrap;margin:0 0 12px">${chip('','Todos',g.length)}${Object.entries(SAT_PAGOS).map(([k,[l]])=>chip(k,l,n(k))).join('')}</div>`
-    +(sel.length?`<div id="sat-barra" style="position:sticky;top:0;z-index:3;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#EDF3DD;border:1px solid var(--line-strong);border-radius:10px;padding:9px 13px;margin:0 0 12px;font-size:13px"><span style="flex:1 1 150px">${sel.length} factura${sel.length===1?'':'s'} · <b>${money(_satSuma(sel))}</b></span><button class="btn btn-primary btn-sm" onclick="satUnir()">Unir a un pago</button><button class="btn btn-ghost btn-sm" onclick="satMarcar()">Quitar marcas</button></div>`:'');
+    +(sel.length?`<div id="sat-barra" style="position:sticky;top:0;z-index:3;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#EDF3DD;border:1px solid var(--line-strong);border-radius:10px;padding:9px 13px;margin:0 0 12px;font-size:13px"><span style="flex:1 1 150px">${sel.length} factura${sel.length===1?'':'s'} · <b>${money(_satSuma(sel))}</b></span><button class="btn btn-primary btn-sm" onclick="satUnir()">Unir a un pago</button><button class="btn btn-ghost btn-sm" onclick="satPagar()">Registrar pago</button><button class="btn btn-ghost btn-sm" onclick="satMarcar()">Quitar marcas</button></div>`:'');
 }
+const _satUsd=x=>!!(x.f.moneda&&x.f.moneda!=='GTQ');
 const _satSuma=xs=>xs.reduce((s,x)=>s+_satCent(x.f.total),0)/100;
 function satMarcar(id,si){ if(id==null)_satSel.clear(); else if(si)_satSel.add(id); else _satSel.delete(id); _satRefrescar(); }
 window.satMarcar=satMarcar;
@@ -427,6 +428,56 @@ async function satUnirA(ids,mov_id){
   _satRefrescar(); return true;
 }
 window.satUnirA=satUnirA;
+
+// Registra en Bancos la salida que paga una o varias facturas de gasto, con su
+// póliza, y las deja unidas. Es el mismo movimiento manual de Bancos.
+const SAT_CAT_BANCO={gasolina:'combustible',celulares:'servicios',oficina:'papeleria',servicios:'servicios',vehiculos:'alquiler',alquiler:'alquiler',seguros:'seguros',profesionales:'honorarios',mantenimiento:'mantenimiento',comida:'viaticos',parqueos:'viaticos',fletes:'transporte',publicidad:'publicidad'};
+function satPagar(id){
+  if(!_satPuedeUnir())return;
+  const emp=_satFacturas.emp, todas=_satDatos().filas.filter(x=>x.estado==='gasto');
+  const xs=todas.filter(x=>id!=null?x.f.id===id:_satSel.has(x.f.id)); if(!xs.length)return;
+  if(xs.some(x=>x.pagoEstado==='pagado')){ toast('Hay facturas que ya tienen pago','Quitá la marca a las que dicen Pagado',true); return; }
+  if(xs.some(x=>_satUsd(x)||x.f.total==null)){ toast('Hay facturas en otra moneda o sin monto','Registrá ese pago desde Bancos y después unilo',true); return; }
+  const cuentas=cuentasActivasBanco(emp).filter(c=>!c.moneda||c.moneda==='GTQ');
+  if(!cuentas.length){ toast('Sin cuentas en quetzales','Creá primero la cuenta en Bancos',true); return; }
+  const ids=xs.map(x=>x.f.id), total=_satSuma(xs), uno=xs.length===1, igual=k=>new Set(xs.map(k)).size===1;
+  const cat=igual(x=>x.categoria)?xs[0].categoria:null, benef=igual(x=>_satProvKey(x.f))?xs[0].f.nombre_emisor||'':'';
+  const concepto=(cat?_satCatLbl(cat):'Gastos')+' · '+(uno?'factura '+xs[0].doc:xs.length+' facturas'), catB=SAT_CAT_BANCO[cat]||'otro';
+  const ds=xs.map(x=>_satDia(x.f.fecha)), ini=Math.min(...ds)-15, fin=Math.max(...ds)+75;
+  const ya=m=>_satSuma(todas.filter(x=>x.pagoEstado==='pagado'&&x.pago.id===m.id));
+  // Salidas por el mismo monto que todavía no están justificadas con facturas.
+  const parecidas=()=>{ const v=_satCent($('#sp-monto').value); return _satSalidas(_satMovs(emp)).filter(m=>!m.usd&&m.id!=null&&_satCent(m.monto)===v&&(d=>d>=ini&&d<=fin)(_satDia(m.fecha))&&_satCent(ya(m))<v); };
+  openMod('Registrar pago · '+(uno?xs[0].doc:xs.length+' facturas'),`
+    <p style="font-size:12.5px;color:var(--muted);line-height:1.5;margin-bottom:12px">Se registra la salida en Bancos con su póliza y ${uno?'la factura queda pagada':'las facturas quedan pagadas'}. No mueve dinero del banco: la transferencia o el cheque se hacen aparte.</p>
+    <div class="row"><div><label for="sp-cuenta">Cuenta</label><select id="sp-cuenta"><option value="">Elegir…</option>${cuentas.map(c=>`<option value="${Number(c.id)}">${escHtml(cuentaLabel(c))}</option>`).join('')}</select></div><div><label for="sp-fecha">Fecha</label><input id="sp-fecha" type="date" value="${fechaHoyGT()}"></div></div>
+    <div class="row"><div><label for="sp-monto">Monto</label><input id="sp-monto" type="number" step="0.01" min="0" value="${total.toFixed(2)}"></div><div><label for="sp-cat">Categoría</label><select id="sp-cat">${CAT_MOV_OPCIONES.filter(k=>!_SAT_SIN_GASTO.includes(k)).map(k=>`<option value="${k}"${k===catB?' selected':''}>${CAT_MOV_LBL[k]}</option>`).join('')}</select></div></div>
+    <div class="row"><div><label for="sp-benef">Beneficiario / a favor de</label><input id="sp-benef" maxlength="150" value="${escHtml(benef)}" placeholder="A quién se le paga"></div><div><label for="sp-ref">No. cheque / transferencia</label><input id="sp-ref" maxlength="60" placeholder="Opcional"></div></div>
+    <div class="row"><div><label for="sp-concepto">Concepto</label><input id="sp-concepto" maxlength="200" value="${escHtml(concepto)}"></div></div>
+    <div id="sp-info" style="font-size:12.5px;line-height:1.6"></div>`,
+    async()=>{
+      const monto=_satCent($('#sp-monto').value)/100, cuentaId=Number($('#sp-cuenta').value), con=$('#sp-concepto').value.trim(), ben=$('#sp-benef').value.trim(), fecha=$('#sp-fecha').value;
+      const falta=!cuentaId?'Elegí la cuenta':!fecha?'Poné la fecha':!(monto>0)?'El monto debe ser mayor a cero':!ben?'Escribí a quién se le paga':!con?'Escribí un concepto':'';
+      if(falta){ toast(falta,null,true); return; }
+      if(parecidas().length&&!($('#sp-otro')||{}).checked){ toast('Ya hay una salida por ese monto','Unila, o marcá que es otro pago',true); return; }
+      const mov=registrarMovimientoBanco({cuentaId,tipo:'salida',monto,concepto:con,categoria:$('#sp-cat').value,origen:'manual',referencia:$('#sp-ref').value.trim(),fecha,beneficiario:ben});
+      if(!mov)return;
+      try{ await mov._guardado; }catch(e){ console.error('pago SAT',e); }
+      if(mov.id==null){
+        const i=movimientosBanco.indexOf(mov); if(i>=0)movimientosBanco.splice(i,1);
+        toast('No se pudo confirmar el pago','Revisá en Bancos si quedó antes de repetirlo. Si no está, la póliza que se abrió no vale.',true); return;
+      }
+      logAudit('Movimiento de banco','salida · '+money(monto)+' · '+con);
+      closeMod();
+      if(!await satUnirA(ids,mov.id))toast('El pago sí se registró, pero no quedó unido','No lo registrés otra vez: usá "Unir a un pago"',true);
+    });
+  const info=()=>{
+    const dif=(_satCent($('#sp-monto').value)-_satCent(total))/100, ps=parecidas();
+    $('#sp-info').innerHTML=(dif>0?`El pago es <b>${money(dif)}</b> más que ${uno?'la factura':'las facturas'} (${money(total)}).`:dif<0?`<b style="color:var(--danger)">El pago es ${money(-dif)} menos que ${uno?'la factura':'las facturas'}</b> (${money(total)}).`:'')
+      +(ps.length?`<div style="border:1px solid var(--warn);border-radius:10px;padding:10px 12px;margin-top:8px"><b>Ya hay ${ps.length===1?'una salida':ps.length+' salidas'} por ese monto:</b>${ps.slice(0,3).map(m=>`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px"><span style="flex:1 1 180px">${fdate(m.fecha)} · ${escHtml(m.concepto||'')}${m.beneficiario?' · '+escHtml(m.beneficiario):''}</span><button type="button" class="btn btn-ghost btn-sm" onclick="satUnirA([${ids.map(Number).join(',')}],${Number(m.id)}).then(ok=>ok&&closeMod())">Unir a esta</button></div>`).join('')}<label style="display:flex;gap:8px;align-items:center;margin:10px 0 0;cursor:pointer;font-weight:400"><input type="checkbox" id="sp-otro" style="width:16px;height:16px;margin:0">Es otro pago, registrarlo igual</label></div>`:'');
+  };
+  $('#sp-monto').oninput=info; info();
+}
+window.satPagar=satPagar;
 
 function _satFilasExcel(){
   const quitar=h=>_desHtml(h);
