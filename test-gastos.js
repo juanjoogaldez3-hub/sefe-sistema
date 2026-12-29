@@ -38,8 +38,11 @@ const ok = (t, c, e) => { n++; if (!c) fallos++; console.log((c ? '  ✓ ' : '  
   ok('no entran anuladas, entradas, otra empresa ni salidas sin póliza', !d.some(x => [999, 888, 777, 666].includes(x.Monto)));
   await p.waitForTimeout(1200);
   ok('total, sin traslados y traslados', /Q ?1,350\.25/.test(await txt()) && /Q ?350\.25/.test(await txt()) && /Total: Q ?1,350\.25/.test(await txt()), await txt());
-  ok('el pago a proveedor trae proveedor y factura', d[3].Beneficiario === 'Papelera' && d[3].Factura === 'AAAAAAAA-1' && d[3]['Póliza'] === 'POL-000001', d[3]);
-  ok('la referencia tiene su propia columna, también en el Excel', d[0].Referencia !== undefined && await p.evaluate(() => { const t = [...document.querySelectorAll('#rep-body table')].find(x => /Beneficiario/i.test(x.textContent)), i = [...t.tHead.rows[0].cells].findIndex(c => /Referencia/i.test(c.textContent)); return i === 2 && [...t.tBodies[0].rows].some(r => r.cells[i].textContent.trim() === 'R2'); }), d[0]);
+  ok('el pago a proveedor trae proveedor y factura', d[3].Beneficiario === 'Papelera' && d[3].Factura === 'AAAAAAAA-1', d[3]);
+  ok('la columna Póliza trae la referencia, no el correlativo, también en el Excel', d[3]['Póliza'] === 'R1' && !('Referencia' in d[3]) && !/POL-0/.test(await txt()), d[3]);
+  await p.evaluate(() => { window._ab = []; window._pc = polizaChequeUI; polizaChequeUI = window.polizaChequeUI = id => window._ab.push(id); });
+  await p.click('#rep-body a:text-is("R2")');
+  ok('al tocar la referencia se abre esa póliza', await p.evaluate(() => { const r = window._ab.join() === '2'; polizaChequeUI = window.polizaChequeUI = window._pc; return r; }));
   ok('el beneficiario no se interpreta como HTML', /Benef <i>2<\/i>/.test(await txt()));
   if (FOTO) await p.screenshot({ path: FOTO, fullPage: true });
   ok('las tablas caben en la compu', await p.evaluate(() => [...document.querySelectorAll('#rep-body table')].every(t => t.getBoundingClientRect().right <= t.closest('.panel').getBoundingClientRect().right + 1)));
