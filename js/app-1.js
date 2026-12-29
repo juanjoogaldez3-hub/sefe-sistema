@@ -933,11 +933,14 @@ let recibosEspeciales=[]; // Planilla · Recibos especiales (prestaciones)
 let cart=[],corr=4,cliN=4,prodN=6;
 
 // ===== Borrador automático del pedido (se guarda en el navegador) =====
+// Lado derecho de la pantalla dividida (js/dividir.js): guarda sus borradores
+// aparte, para no pisar el pedido que se está armando del otro lado.
+const _LADO2=(()=>{ try{ return typeof window!=='undefined'&&window.name==='sefe-lado2'&&window.parent!==window; }catch(e){ return false; } })();
 const BORRADOR_KEY='sefe_borrador_pedido';
 // Multiempresa: cada empresa tiene SU borrador. Antes había uno solo y un
 // pedido empezado en SEFE (con su cliente) se recuperaba estando en LAML,
 // y el pedido terminaba guardándose en la otra empresa (ej. PED-2781).
-function _borradorKey(emp){ return BORRADOR_KEY+':'+(emp||empresaActiva||'SEFE'); }
+function _borradorKey(emp){ return BORRADOR_KEY+(typeof _LADO2!=='undefined'&&_LADO2?'_lado2':'')+':'+(emp||empresaActiva||'SEFE'); }
 // Empresa de un borrador: la que trae guardada o, si es viejo, la de su cliente.
 function _empresaDeBorrador(b){
   if(b&&b.empresa) return b.empresa;
@@ -1051,10 +1054,16 @@ function _estaTrabajando(){
   // (sin internet la app no vuelve a abrir, y la cola se envía primero).
   if(typeof navigator!=='undefined'&&navigator.onLine===false)return 'sin señal';
   if(window._colaN>0)return 'cola';
+  // Con la pantalla dividida no se recarga sola: se perderían los dos lados.
+  if(_LADO2||document.getElementById('lado2'))return 'dividida';
   if(Date.now()-_ultimaActividad<2*60*1000)return 'actividad';
+  return _aMedias();
+}
+// ¿Hay algo abierto o a medio llenar en esta pantalla?
+function _aMedias(sinFoco){
   if(document.querySelector('.overlay.show, .doc-overlay.show'))return 'modal';
   const el=document.activeElement;
-  if(el&&/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)&&el.type!=='hidden'&&!el.readOnly)return 'escribiendo';
+  if(!sinFoco&&el&&/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)&&el.type!=='hidden'&&!el.readOnly)return 'escribiendo';
   try{ if(typeof cart!=='undefined'&&Array.isArray(cart)&&cart.length)return 'pedido'; }catch(e){}
   const ce=document.getElementById('cot-editor'); if(ce&&ce.offsetParent!=null)return 'cotizacion';
   const vista=(document.querySelector('.view.active')||{}).id||'';
@@ -1067,7 +1076,7 @@ function _intentarAutoActualizar(){
   if(!_estaTrabajando()){ try{ if(typeof guardarBorrador==='function')guardarBorrador(); }catch(e){} location.reload(); return; }
   _verAutoTimer=setTimeout(_intentarAutoActualizar,30000);
 }
-if(typeof window!=='undefined'){window._estaTrabajando=_estaTrabajando;window._intentarAutoActualizar=_intentarAutoActualizar;}
+if(typeof window!=='undefined'){window._estaTrabajando=_estaTrabajando;window._aMedias=_aMedias;window._intentarAutoActualizar=_intentarAutoActualizar;}
 function _mostrarBannerVersion(){
   if(document.getElementById('ver-banner'))return;
   const b=document.createElement('div');b.id='ver-banner';

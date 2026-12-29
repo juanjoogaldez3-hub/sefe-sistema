@@ -857,9 +857,9 @@ tr.fila-atrasada>td:first-child{box-shadow:inset 3px 0 0 var(--danger)}
 .nav.buscando .nav-chev{transform:rotate(90deg)}
 @media(max-width:920px) and (min-width:601px){
   /* Barra angosta (sólo íconos): todo a la vista, sin grupos ni buscador */
-  .nav-buscar,.nav-fav,.nav .nav-grp-h{display:none!important}
-  .nav-grp.cerrado .nav-items{display:flex}
-  .nav-star{display:none}
+  html:not(.sin-menu) :is(.nav-buscar,.nav-fav,.nav .nav-grp-h){display:none!important}
+  html:not(.sin-menu) .nav-grp.cerrado .nav-items{display:flex}
+  html:not(.sin-menu) .nav-star{display:none}
 }
 @media(max-width:600px){
   .nav .nav-grp-h{display:flex;padding:14px 12px 8px}
@@ -1034,3 +1034,53 @@ tr.fila-atrasada>td:first-child{box-shadow:inset 3px 0 0 var(--danger)}
 .cq2-prev .cq2-it{background:transparent}
 .cq2-prev .cq2-it + .cq2-it{border-top-color:#F3DFB5}
 @media(max-width:600px){.cq2-prev-s{display:none}}
+
+/* ===== PANTALLA DIVIDIDA (js/dividir.js) =====
+   .sin-menu: el menú pasa a cajón (☰), en los dos lados.
+   .dividida: el lado izquierdo ocupa lo que deja libre --lado y se desplaza solo. */
+#btn-dividir{display:none;align-items:center;gap:6px;white-space:nowrap}
+#btn-dividir svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2}
+@media(min-width:1100px){#btn-dividir{display:inline-flex}}
+.dividida #btn-dividir{display:inline-flex}
+.es-lado2 #btn-dividir,.es-lado2 .topbar-logout,.es-lado2 .sb-foot [onclick*="logout"],.es-lado2 #ia-fab,.es-lado2 #ia-panel,.es-lado2 #bell-recmod{display:none !important}
+.sin-menu .sidebar{position:fixed;top:0;left:0;bottom:0;right:auto;width:270px;max-width:82vw;height:100%;z-index:200;transform:translateX(-100%);transition:transform .25s ease;visibility:hidden}
+.sin-menu .sidebar.open{transform:none;visibility:visible;box-shadow:0 12px 40px rgba(0,0,0,.45)}
+.sin-menu .brand h2,.sin-menu .sb-foot .nm,.sin-menu .sb-foot .rl{display:block}
+.sin-menu .nav .nav-grp-h{display:flex}
+.sin-menu .nav .nav-fav-lbl{display:block}
+.sin-menu .brand{justify-content:flex-start;padding:22px 20px}
+.sin-menu .brand span,.sin-menu .nav button span{display:inline}
+.sin-menu .nav button{justify-content:flex-start}
+.sin-menu .nav-backdrop{display:block;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:150;opacity:0;pointer-events:none;transition:opacity .25s}
+.sin-menu .nav-backdrop.open{opacity:1;pointer-events:auto}
+.sin-menu .nav-toggle{display:inline-flex}
+.sin-menu .topbar-emp.multi{display:inline-flex}
+.sin-menu .topbar{padding:0 16px}
+.sin-menu .content{padding:18px 16px}
+.sin-menu .panel th,.sin-menu .panel td{padding-left:10px;padding-right:10px}
+.dividida body{overflow:hidden}
+.dividida .layout{width:calc(100% - var(--lado));height:100vh;min-height:0;overflow:auto}
+.dividida .main{align-self:flex-start;min-height:100%}
+.dividida .topbar{flex-shrink:0}
+.dividida .kpis{grid-template-columns:repeat(2,1fr)}
+.dividida .role-badge,.dividida .topbar .sub{display:none}
+.dividida .overlay,.dividida .doc-overlay,.dividida .nav-backdrop{right:var(--lado)}
+.dividida .toast{right:calc(var(--lado) + 26px)}
+.dividida #bell-recmod,.dividida #ia-fab,.dividida #ia-panel{right:calc(var(--lado) + 22px) !important}
+#lado2{position:fixed;top:0;right:0;bottom:0;width:var(--lado);z-index:95;display:flex;flex-direction:column;background:var(--bg);border-left:1px solid var(--line-strong)}
+#lado2.grande{width:100%}
+#lado2.grande .ld-barra{display:none}
+#lado2 .ld-cab{display:flex;align-items:center;gap:8px;padding:8px 12px 8px 16px;background:var(--surface,#fff);border-bottom:1px solid var(--line)}
+#lado2 .ld-cab select{width:auto;max-width:240px;padding:6px 10px;font-weight:600}
+#lado2 .ld-cuerpo{flex:1;min-height:0;overflow:auto}
+#lado2 iframe{display:block;width:100%;height:100%;border:0}
+#lado2.moviendo iframe{pointer-events:none}
+#lado2 .ld-barra{position:absolute;left:-6px;top:0;bottom:0;width:12px;cursor:col-resize;touch-action:none;z-index:2}
+#lado2 .ld-barra::after{content:'';position:absolute;left:4px;top:50%;width:4px;height:46px;margin-top:-23px;border-radius:4px;background:var(--line-strong);transition:background .15s}
+#lado2 .ld-barra:hover::after,#lado2 .ld-barra:focus-visible::after,#lado2.moviendo .ld-barra::after{background:var(--green)}
+#lado2 .ld-elegir{padding:28px 22px;max-width:760px;margin:0 auto}
+#lado2 .ld-elegir h3{font-size:16px;margin-bottom:14px}
+#lado2 .ld-elegir>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:9px}
+#lado2 .ld-elegir button{display:flex;align-items:center;gap:10px;text-align:left;font:inherit;font-size:13.5px;font-weight:600;color:var(--ink);background:var(--surface,#fff);border:1px solid var(--line-strong);border-radius:10px;padding:11px 13px;cursor:pointer}
+#lado2 .ld-elegir button:hover{border-color:var(--green)}
+#lado2 .ld-elegir svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:2}
