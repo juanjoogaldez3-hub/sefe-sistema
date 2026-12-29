@@ -145,6 +145,14 @@ no existe no rompe nada) y encender la función con el SQL después.
   pasarela (ej. Recurrente, Pagalo, Cubo Pay) y pase las llaves; el cobro
   y su confirmación (webhook) van en `sefe-backend`, no en el navegador.
 
+## Pantalla dividida (desde el 30-12-2026)
+
+- `js/dividir.js`: botón "Dividir pantalla" (solo compu, ventana ≥1100 px). El
+  lado derecho es un iframe del mismo sistema (`?lado=2`); `_LADO2` (app-1.js)
+  lo reconoce y guarda sus borradores aparte. Prueba: `test-dividir.js`.
+- Un elemento `position:fixed` nuevo a la derecha necesita su regla
+  `.dividida` en `css/estilos.css`, o queda debajo del otro lado.
+
 ## Facturas SAT (desde el 29-12-2026)
 
 - Lee las facturas **recibidas** de la Agencia Virtual, por empresa. Pantalla:

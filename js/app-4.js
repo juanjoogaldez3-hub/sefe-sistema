@@ -224,6 +224,7 @@ function _cobroCardPopup(cliente,seg){
   </div>`;
 }
 function mostrarRecordatoriosPopup(forzar){
+  if(!forzar&&typeof _LADO2!=='undefined'&&_LADO2)return; // ya sale del lado izquierdo
   actualizarBellRec();
   const hoy=fechaHoyGT();
   const tareas=recordatoriosPendientesHoy();
@@ -353,7 +354,7 @@ window.cerrarCotEditor=cerrarCotEditor;
 const COT_BORRADOR_KEY='sefe_borrador_cotizacion';
 // Multiempresa: un borrador por empresa (antes había uno solo y una cotización
 // empezada en SEFE se recuperaba estando en LAML).
-function _cotBorrKey(emp){return COT_BORRADOR_KEY+':'+(emp||empresaActiva||'SEFE');}
+function _cotBorrKey(emp){return COT_BORRADOR_KEY+(typeof _LADO2!=='undefined'&&_LADO2?'_lado2':'')+':'+(emp||empresaActiva||'SEFE');}
 // El borrador viejo (sin empresa) se pasa a la empresa de su cliente o, si es
 // un prospecto, a la de su primer producto.
 function _cotMigrarBorradorViejo(){
