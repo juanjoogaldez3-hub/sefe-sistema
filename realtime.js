@@ -306,6 +306,7 @@
     evidencias: 'renderEvidencias',
     cuadre: 'renderCuadre',
     plancompras: 'renderPlanCompras',
+    facturassat: 'renderFacturasSAT',
     tiendaweb: 'renderTiendaWeb',
   };
 

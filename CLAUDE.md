@@ -145,6 +145,23 @@ no existe no rompe nada) y encender la función con el SQL después.
   pasarela (ej. Recurrente, Pagalo, Cubo Pay) y pase las llaves; el cobro
   y su confirmación (webhook) van en `sefe-backend`, no en el navegador.
 
+## Facturas SAT (desde el 29-12-2026)
+
+- Lee las facturas **recibidas** de la Agencia Virtual, por empresa. Pantalla:
+  `js/app-16.js` (Finanzas → Facturas SAT); ingreso y lectura: `sat.js` y
+  `sat-rutas.js` en `sefe-backend`. No es conexión oficial: usa las páginas
+  de la SAT, y si las cambian hay que ajustar `sat.js` (el detalle del fallo
+  queda en `sat_conexion.diagnostico`, sin claves).
+- **Captcha o código de verificación: se detiene y avisa, nunca se salta.**
+  Una contraseña rechazada no se reintenta (la SAT bloquea usuarios).
+- La contraseña la escribe Juanjo en la pantalla; se guarda cifrada en
+  `sat_conexion`, que a propósito no tiene políticas RLS (solo el backend).
+  Si cambia `SUPABASE_SERVICE_KEY` en Render, hay que volver a conectar.
+- `compras.doc_prov` = `serie-numero` de `sat_facturas`.
+- **Falta**: comprobar el ingreso real, cruce con compras y gastos
+  (`sat_proveedores.grupo`: mercaderia/gasto/ajena), borradores para las que
+  falten (Juanjo confirma) y la descarga de cada noche.
+
 ## Pendientes conocidos
 
 - **Correlativos en el cliente**: `corr`, `cliN`, `compN`… se calculan

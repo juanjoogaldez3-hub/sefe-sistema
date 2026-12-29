@@ -967,6 +967,7 @@ const MODULOS_PERMISOS=[
   {key:'evidencias',lbl:'Evidencias de entregas y paradas',grp:'Módulos'},
   {key:'cuadre',lbl:'Cuadre de repartidores',grp:'Módulos'},
   {key:'plancompras',lbl:'Plan de compras (sugerido y flujo de dinero)',grp:'Módulos'},
+  {key:'facturassat',lbl:'Facturas SAT (recibidas de proveedores)',grp:'Módulos'},
   {key:'tiendaweb',lbl:'Tienda en línea (pedidos web)',grp:'Módulos'},
   {key:'controles',lbl:'Controles (ambientales, baterías, gasolina)',grp:'Módulos'},
   {key:'usuarios',lbl:'Usuarios',grp:'Módulos'},
